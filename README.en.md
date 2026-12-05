@@ -1,0 +1,39 @@
+<div align="center">
+
+# 🦋 WingMuse CLI (`wingmuse-cli`)
+
+**One-command signup (with ⚡10 free credits) & instant multimodal AI bridge for Doubao, WorkBuddy, Claude Code, Codex, Cursor, Trae, and OpenCode.**
+
+[![Version](https://img.shields.io/badge/version-0.3.0-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-10b981?style=flat-square)](./LICENSE)
+[![MCP Ready](https://img.shields.io/badge/MCP-Stdio%20%26%20Streamable%20HTTP-2563eb?style=flat-square)](./README.md)
+
+[**🌐 WingMuse Official Site**](https://www.meilinsc.com) · [**📖 中文文档 (Chinese README)**](./README.md) · [**📋 Full Command Reference**](./skills/wingmuse-cli/references/commands.md)
+
+</div>
+
+---
+
+## Quick Start (Install + Register + Connect Agents in 30s)
+
+```bash
+# Universal (Windows / macOS / Linux with Node >= 18)
+npx -y github:rantilin/wingmuse-cli onboard
+
+# macOS / Linux shell installer
+curl -fsSL https://raw.githubusercontent.com/rantilin/wingmuse-cli/main/install.sh | sh
+
+# Windows PowerShell installer
+irm https://raw.githubusercontent.com/rantilin/wingmuse-cli/main/install.ps1 | iex
+```
+
+## Key Highlights
+
+1. **Instant Onboarding & Signup (`⚡10.00` Free Credits)**: Register directly in your terminal (`wingmuse register`) or via 1-click browser Device Auth (`WM-XXXX` with SMS/WeChat/Email).
+2. **13+ Native Agent Integrations**: Automatically configures **Doubao (豆包)**, **WorkBuddy**, **Claude Code**, **Codex CLI & Desktop**, **Cursor**, **Trae**, **Windsurf**, **OpenCode**, **Cline**, **Qwen Code**, **ZCode**, and **DeepSeek Harness** with isolated credentials and automatic SHA-256 backups (`wingmuse agent restore`).
+3. **Built-in Local MCP Server**: Run `wingmuse mcp` (stdio) or connect via Streamable HTTP (`https://www.meilinsc.com/agent-studio/api/cli/mcp`) to unlock 100+ chat, 4K image, cinema video, Suno music, and vector embedding/rerank models.
+4. **Smart Low-Balance & Recharge Alerts**: Automatically notifies users and AI Agents when credits run low (`< ⚡5.00`) or hit `402 insufficient_balance`, with one-command top-up via `wingmuse account recharge` (WeChat Pay & Alipay supported, 100% auto-refund on failed jobs).
+
+## License
+
+Released under the [MIT License](./LICENSE).

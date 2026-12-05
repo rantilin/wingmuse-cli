@@ -1,0 +1,30 @@
+---
+name: wingmuse-cli
+description: Operate WingMuse (https://www.meilinsc.com) through its local `wingmuse` CLI & MCP server for one-click user registration, account & balance queries, recharge reminders, multi-agent setup (Doubao, WorkBuddy, Claude Code, Codex, Cursor, Trae, OpenCode, Qwen Code), multimodal media generation (image/video/audio/music), works/projects/documents management, and text embedding/rerank.
+---
+
+# WingMuse CLI & MCP Skill (`0.3.0`)
+
+Use the `wingmuse` CLI (or `npx -y github:rantilin/wingmuse-cli`) to connect any local AI Agent (**豆包 Doubao**, **WorkBuddy**, **Claude Code**, **Codex**, **Cursor**, **Trae**, **Windsurf**, **OpenCode**, **Cline**, **千问 CLI**, **ZCode**, **DeepSeek Harness**) to `https://www.meilinsc.com`. Read `references/commands.md` for full flags and JSON schemas.
+
+## 1. Zero-to-One Onboarding & Registration
+- **If `wingmuse` is not installed yet**:
+  - Universal (`Node >= 18`): `npx -y github:rantilin/wingmuse-cli self install`
+  - macOS / Linux: `curl -fsSL https://raw.githubusercontent.com/rantilin/wingmuse-cli/main/install.sh | sh -s -- --no-onboard`
+  - Windows PowerShell: `irm https://raw.githubusercontent.com/rantilin/wingmuse-cli/main/install.ps1 | iex`
+- **If the user is not registered / logged in (`unauthenticated`)**:
+  - Guide the user to run `wingmuse onboard` (interactive wizard) or `wingmuse register` in their terminal — new users receive **⚡10.00 free signup credits** immediately!
+  - Or run browser Device Authorization (`wingmuse onboard` Option 2) which opens `https://www.meilinsc.com/agent-studio/?view=local&authorize=WM-XXXX` for 10-second SMS / WeChat signup & one-click authorization.
+- **Secrets stay off chat**: Never ask the user to paste plain passwords or long-lived `wmk_...` keys into chat. Use `wingmuse onboard`, one-time `tgc_...` codes, or `--password-stdin` / `--auth-key-stdin` in the user's terminal.
+
+## 2. Out-of-Credits & Low-Balance Recharge Rules ("没钱提醒充值")
+- **HTTP 402 / `insufficient_balance`**: Whenever any CLI command, Chat API, or MCP tool returns `error_code: "insufficient_balance"` (or `analysis_error_code: "insufficient_funds"`), **stop retrying** and immediately remind the user:
+  1. Tell them their current `balance` (`CREDIT` ⚡).
+  2. Provide the direct recharge URL: `https://www.meilinsc.com/agent-studio/?view=billing` (supports WeChat Pay & Alipay instant top-up, no subscription lock-in, 100% auto-refund on failed jobs).
+  3. Offer to run `wingmuse account recharge` (or `wingmuse account recharge --amount 50 --method wechat|alipay`) to open the cashier directly.
+- **Proactive Low-Balance Alert (`low_balance: true`)**: When `account balance`, `me`, or `generation create` returns `low_balance: true` (`< ⚡5.00`), append a brief friendly note reminding the user to top up soon so batch workflows don't pause mid-run.
+
+## 3. Safe Operating Rules
+- **STDOUT vs STDERR**: All CLI commands emit machine-readable UTF-8 JSON on `stdout` and human/progress notices on `stderr`.
+- **Connected-Agent Scoping**: Pass `--agent <AGENT_ID>` (`doubao`, `workbuddy`, `claude-code`, `codex`, `codex-desktop`, `cursor`, `trae`, `windsurf`, `opencode`, `cline`, `qwen-code`, `zcode`, `dsh`) so each Agent uses its own isolated session credentials.
+- **Protected Downloads**: `work download`, `document download`, and `project export` require an explicit `--output` path and refuse to overwrite existing files unless `--force` is passed.

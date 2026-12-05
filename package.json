@@ -1,0 +1,57 @@
+{
+  "name": "wingmuse-cli",
+  "version": "0.3.0",
+  "description": "WingMuse 官方开源 CLI 与 MCP 桥接工具：一键注册（送 ⚡10 积分），让豆包、WorkBuddy、Claude Code、Codex、Cursor、Trae 等智能体秒级接入全模态对话、生图、高清视频与音乐能力，内置智能余额充值提醒。",
+  "keywords": [
+    "wingmuse",
+    "ai-agent",
+    "mcp",
+    "mcp-server",
+    "cli",
+    "doubao",
+    "workbuddy",
+    "claude-code",
+    "codex",
+    "cursor",
+    "trae",
+    "opencode",
+    "multimodal",
+    "video-generation",
+    "image-generation",
+    "aigc"
+  ],
+  "homepage": "https://www.meilinsc.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rantilin/wingmuse-cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rantilin/wingmuse-cli/issues"
+  },
+  "license": "MIT",
+  "author": "WingMuse Team (https://www.meilinsc.com)",
+  "type": "module",
+  "bin": {
+    "wingmuse": "./bin/wingmuse.mjs",
+    "wingmuse-cli": "./bin/wingmuse.mjs"
+  },
+  "files": [
+    "bin/",
+    "skills/",
+    "install.sh",
+    "install.ps1",
+    "AGENTS.md",
+    "README.md",
+    "README.en.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node ./bin/wingmuse.mjs",
+    "onboard": "node ./bin/wingmuse.mjs onboard",
+    "mcp": "node ./bin/wingmuse.mjs mcp",
+    "test": "node ./bin/wingmuse.mjs --self-test"
+  }
+}
