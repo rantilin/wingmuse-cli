@@ -55,6 +55,7 @@ done
 
 if [ "$HAS_NODE18" = "1" ]; then
   curl -fsSL "${WM_REPO_RAW}/bin/orchestrate.mjs" -o "${WM_RUNTIME}/bin/orchestrate.mjs"
+  curl -fsSL "${WM_REPO_RAW}/bin/singing.mjs" -o "${WM_RUNTIME}/bin/singing.mjs"
   curl -fsSL "${WM_REPO_RAW}/bin/wingmuse.mjs" -o "${WM_RUNTIME}/bin/wingmuse.mjs"
   chmod +x "${WM_RUNTIME}/bin/wingmuse.mjs"
   cat > "${BIN_DIR}/wingmuse" <<EOF

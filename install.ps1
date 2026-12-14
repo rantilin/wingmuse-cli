@@ -45,6 +45,7 @@ if ($hasNode18) {
     New-Item -ItemType Directory -Path (Join-Path $RuntimeDir 'bin') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $RuntimeDir 'skills\wingmuse-cli\references') -Force | Out-Null
     Invoke-WebRequest -UseBasicParsing -Uri "$RepoRaw/bin/orchestrate.mjs" -OutFile (Join-Path $RuntimeDir 'bin\orchestrate.mjs')
+    Invoke-WebRequest -UseBasicParsing -Uri "$RepoRaw/bin/singing.mjs" -OutFile (Join-Path $RuntimeDir 'bin\singing.mjs')
     Invoke-WebRequest -UseBasicParsing -Uri "$RepoRaw/bin/wingmuse.mjs" -OutFile (Join-Path $RuntimeDir 'bin\wingmuse.mjs')
     Copy-Item -LiteralPath (Join-Path $InstallDir 'skills\wingmuse-cli\SKILL.md') -Destination (Join-Path $RuntimeDir 'skills\wingmuse-cli\SKILL.md') -Force -ErrorAction SilentlyContinue
     Copy-Item -LiteralPath (Join-Path $InstallDir 'skills\wingmuse-cli\references\commands.md') -Destination (Join-Path $RuntimeDir 'skills\wingmuse-cli\references\commands.md') -Force -ErrorAction SilentlyContinue

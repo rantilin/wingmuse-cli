@@ -4,6 +4,8 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import {singingPlan, validateSinging, preflight, uploadMaster, renderSinging} from "./singing.mjs";
+
 const presets = {
   speech: "media:5229ec84a27ffe82", music: "media:e66df0e31755bdd2",
   "digital-human": "media:59c1766122f5589d", chat:"deepseek-v4.1-flash",
@@ -28,6 +30,7 @@ function save(file,value,first=false) {
   } finally { if(fs.existsSync(tmp)) fs.unlinkSync(tmp); }
 }
 function infer(prompt,files) {
+  if (/(演唱|唱歌|歌唱|唱这首|歌曲.{0,12}(口型|嘴型|唇形)|逐字.{0,8}(口型|嘴型|唇形)|singing|sing along)/i.test(prompt) && (files.audio?.length||/口型|嘴型|唇形|lip.?sync/i.test(prompt))) return "singing";
   if (/数字人|对口型|口播|talking (?:head|avatar)|lip[ -]?sync/i.test(prompt)) return "digital-human";
   if (/视频|短片|广告片|动画|video|movie/i.test(prompt)) return "video";
   if (/配音|朗读|语音合成|tts|speech/i.test(prompt)) return "speech";
@@ -35,11 +38,12 @@ function infer(prompt,files) {
   if (/图片|画一|画个|海报|插画|生图|照片|image|poster/i.test(prompt)) return "image";
   return "chat";
 }
-const allowed = new Set(["image","video","music","speech","chat","digital-human"]);
+const allowed = new Set(["image","video","music","speech","chat","digital-human","singing"]);
 export function planFor(prompt,kind,files={},options={}) {
-  need(typeof prompt==="string" && prompt.trim(),"请填写 --prompt");
   kind ||= infer(prompt,files);
-  need(allowed.has(kind),"请指定 image、video、speech、music、chat 或 digital-human。其他模型可用 --plan 指定。");
+  if(kind==="singing")return singingPlan(prompt,files,options);
+  need(typeof prompt==="string" && prompt.trim(),"请填写 --prompt");
+  need(allowed.has(kind),"请指定 image、video、speech、music、chat、singing 或 digital-human。其他模型可用 --plan 指定。");
   const steps=[];
   const add=(id,type,more={})=>steps.push({id,type,model:options[type]||presets[type]||"auto",...more});
   const image=files.image?.[0], sound=files.audio?.[0];
@@ -73,7 +77,9 @@ export function validatePlan(plan) {
     need(typeof step.model==="string" && step.model.trim(),"请指定每一步的 model 或 auto");
     need(step.model!=="auto" || allowed.has(step.type),"auto 需要有效的 type");
     need(!step.params || object(step.params),"params 应为对象");
-    for (const k of Object.keys(step)) need(["id","model","type","prompt","params","mode","variant","duration","resolution","aspect_ratio","strategy","quality","max_points","image_urls","audio_refs","video_refs","source_job","options","messages"].includes(k),"不支持的步骤字段 "+k);
+    for (const k of Object.keys(step)) need(["id","model","type","prompt","params","mode","variant","duration","resolution","aspect_ratio","strategy","quality","max_points","image_urls","audio_refs","video_refs","source_job","options","messages","refine_model"].includes(k),"不支持的步骤字段 "+k);
+    need(step.refine_model==null||step.type==="singing","只有演唱流程支持口型校正模型");
+    if(step.type==="singing") validateSinging(step,step===plan.steps.at(-1));
     const raw=JSON.stringify(step);
     for (const [_,id,key] of raw.matchAll(refPattern)) {
       need(seen.has(id),"步骤只能引用前置结果："+id);
@@ -208,10 +214,16 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
     need(typeof f.state==="string","请指定 --state");
     const state=jsonFile(f.state);
     validatePlan(state.plan);
+    const last=state.plan.steps.at(-1);
+    if(last.type==="singing"){
+      preflight(last,files,f.out,state.sources);
+      delete state.done[last.id];
+    }
     const steps=state.plan.steps.map(s=>{
       const r=state.records[s.id], finished=state.done[s.id];
       return {step:s.id,model:finished?.model||r?.selected?.model||s.model,id:r?.id,request_id:r?.request_id,
-        status:finished?"completed":r?.id?"accepted":r?.started?"unconfirmed":"pending"};
+        ...(r?.parts?{segments:r.parts.filter(p=>p?.done).length,total:r.cuts.length-1}:{}),
+        status:finished?"completed":r?.parts?"processing":r?.id?"accepted":r?.started?"unconfirmed":"pending"};
     });
     return out({completed:steps.every(s=>s.status==="completed"),steps});
   }
@@ -235,6 +247,7 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
   for(const k of ["model","mode","quality","strategy","resolution","variant","script","voice","aspect-ratio","chat-model","image-model","speech-model","video-model"]){
     if(f[k]!=null) opts[k.replace("-model","").replace("-","_")]=f[k];
   }
+  if(f["refine-model"]!=null)opts.refine_model=f["refine-model"];
   if(f.duration!=null) {
     need(Number.isInteger(+f.duration) && +f.duration>0,"无效的时长");
     opts.duration=+f.duration;
@@ -297,15 +310,21 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
     state=jsonFile(filename);
     need(state.site===ctx.site && state.agent===ctx.agent && state.scope===crypto.createHash("sha256").update(ctx.token).digest("hex"),"请使用原智能体和账号恢复任务");
     validatePlan(state.plan);
+    const last=state.plan.steps.at(-1);
+    if(last.type==="singing"){
+      preflight(last,files,f.out,state.sources);
+      delete state.done[last.id];
+    }
   }else{
     let plan;
     if(f.plan) {
       plan=validatePlan(jsonFile(f.plan));
     }else{
       let kind=f.type, brief=prompt;
-      if(f.ai){
+      if(!kind && infer(prompt,files)==="singing")kind="singing";
+      if(f.ai && kind!=="singing"){
         need(prompt,"请提供需求描述");
-        const r=await chat({model:opts.chat||presets.chat,prompt:"将需求拆解为可执行的创作简报，只输出 JSON {type,brief,script}。type 只能是 image,video,music,speech,chat,digital-human。brief 保留用户的内容、画幅和约束；口播或配音时给出自然朗读的 script，数字人限制在 80 字内。不要返回命令、路径、链接或模板。需求："+prompt});
+        const r=await chat({model:opts.chat||presets.chat,prompt:"将需求拆解为可执行的创作简报，只输出 JSON {type,brief,script}。type 只能是 image,video,music,speech,chat,digital-human,singing。按歌曲人声逐字同步演唱选 singing。brief 保留用户的内容、画幅和约束；口播或配音时给出自然朗读的 script，数字人限制在 80 字内。不要返回命令、路径、链接或模板。需求："+prompt});
         const text=r.choices[0].message.content.trim().replace(/^.{0,3}json\s*/i,"").replace(/^\x60{3}\s*|\s*\x60{3}$/g,"");
         const parsed=JSON.parse(text);
         need(allowed.has(parsed.type) && typeof parsed.brief==="string","规划结果格式有误");
@@ -314,15 +333,33 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
         if(kind==="speech") brief=opts.script||brief;
       }
       const bindings={};
-      for(const [k,list] of Object.entries(files)) bindings[k]=list.map((v,i)=>"input:"+k+":"+i);
+      for(const [k,list] of Object.entries(files)) bindings[k]=list.map((v,i)=>kind==="singing" && /^job:[a-f0-9]{32}$/i.test(v)?v:"input:"+k+":"+i);
       plan=validatePlan(planFor(brief,kind,bindings,opts));
     }
     if(sub==="plan"){
       if(f.output) save(f.output,plan,true);
       return out(plan);
     }
+    const last=plan.steps.at(-1), singing=last.type==="singing";
+    let sources;
+    if(singing){
+      sources=preflight(last,files,f.out);
+      const spec=await detail(last.model,last.variant);
+      need(!last.video_refs || !last.image_urls,"演唱只使用一种画面输入");
+      if(last.refine_model){
+        const refinement=await detail(last.refine_model);
+        const media=Object.values(refinement.media_fields||{});
+        need(refinement.task_type==="digital-human" && media.includes("audio") && media.includes("video"),"校正模型需要同时支持原唱和视频。");
+      }
+      const kinds=Object.values(spec.media_fields||{});
+      need(spec.task_type==="digital-human" && kinds.includes("audio") && kinds.includes(last.video_refs?.length?"video":"image"),"模型不支持本次演唱画面和人声，请检查 model get。");
+    }
     const bound={};
-    for(const [k,list] of Object.entries(files)) for(const [i,v] of list.entries()) bound["input:"+k+":"+i]=await local(v);
+    const inputs=JSON.stringify(singing ? [...plan.steps.slice(0,-1),last.image_urls] : plan.steps);
+    for(const [k,list] of Object.entries(files)) for(const [i,v] of list.entries()){
+      const name="input:"+k+":"+i;
+      if(inputs.includes(JSON.stringify(name))) bound[name]=singing && k==="audio" && name===last.audio_refs[0]?await uploadMaster(v,local):await local(v);
+    }
     const bind=v=>{
       if(Array.isArray(v)) return v.map(bind);
       if(object(v)) return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,bind(x)]));
@@ -332,7 +369,8 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
       }
       return v;
     };
-    state={site:ctx.site,agent:ctx.agent,scope:crypto.createHash("sha256").update(ctx.token).digest("hex"),plan:bind(plan),records:{},done:{}};
+    const boundPlan=singing ? {...plan,steps:[...plan.steps.slice(0,-1).map(bind),{...last,...(last.image_urls?{image_urls:bind(last.image_urls)}:{})}]} : bind(plan);
+    state={site:ctx.site,agent:ctx.agent,scope:crypto.createHash("sha256").update(ctx.token).digest("hex"),plan:boundPlan,records:{},done:{},sources};
     if(opts.max_points!=null) state.max_points=opts.max_points;
     save(filename,state,true);
   }
@@ -345,7 +383,9 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
     if(state.max_points!=null && !["chat","embedding","rerank"].includes(body.type))
       body.max_points=Math.min(state.max_points,body.max_points??Infinity);
     event({event:"step_started",step:step.id,request_id:record.request_id});
-    const row=await runStep(body,record,persist);
+    const row=body.type==="singing"?await renderSinging({step:body,files,record,persist,
+      fetchJob:async id=>(await http("GET",root+"jobs/"+encodeURIComponent(id)+"/file",ctx.token)).bytes,
+      local,runStep,download,out:f.out,force:f.force===true,event,parallel}):await runStep(body,record,persist);
     state.done[step.id]=row;
     persist();
     event({event:"step_completed",step:step.id,model:row.model,id:row.id});
@@ -361,6 +401,6 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
     if(failure) throw failure.reason;
   }
   const last=state.done[state.plan.steps.at(-1).id];
-  await downloadJob(last);
+  if(last.type!=="singing")await downloadJob(last);
   out({status:"completed",state:filename,steps:state.plan.steps.map(s=>({step:s.id,model:state.done[s.id].model,id:state.done[s.id].id})),result:last.result});
 }

@@ -4,7 +4,7 @@
 
 **一条命令注册开户（立送 ⚡10 免费算力），让豆包、WorkBuddy、Claude Code、Codex、Cursor、Trae 等智能体一键接入百款全模态 AI 大模型**
 
-[![Version](https://img.shields.io/badge/version-0.4.0-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
+[![Version](https://img.shields.io/badge/version-0.5.0-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981?style=flat-square)](./LICENSE)
 [![MCP Ready](https://img.shields.io/badge/MCP-Stdio%20%26%20Streamable%20HTTP-2563eb?style=flat-square)](#4-主流智能体专属接入指南豆包--workbuddy--cursor--claude-code)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-f59e0b?style=flat-square)](./package.json)
@@ -33,9 +33,24 @@ wingmuse flow resume --agent codex-desktop --state progress.json --yes
 
 - `model list` 可按 `--type`、`--task`、`--q` 过滤。模型的细分能力在 `model get` 的 `variants`，用 `--variant ID` 指定。扩展模型按 `schema` 和 `media_fields` 传 `--params-file` 与 `--file 字段=路径`。普通模型可重复传 `--image`、`--video`、`--audio`。
 - 自动选型用 `model run --model auto --type image|video`。显式模型优先。图片和视频按目标、质量、规格、价格及近期稳定性选型。其他类型可以直接指定目录 ID。向量化和重排分别使用 `input` 或 `query`、`documents`。
-- 默认 `flow plan` 在本地拆解，不提交生成任务。加 `--ai` 会调用一次对话模型整理创作简报，按账号计费。计划支持 `chat`、`speech`、`music`、`digital-human`、`image`、`video`，可编辑 JSON 添加其他模型。数字人默认 HappyWan，提供形象、台词或配音可跳步。
+- 默认 `flow plan` 在本地拆解，不提交生成任务。加 `--ai` 会调用一次对话模型整理创作简报，按账号计费。计划支持 `singing`、`chat`、`speech`、`music`、`digital-human`、`image`、`video`，可编辑 JSON 添加其他模型。数字人默认 HappyWan，提供形象、台词或配音可跳步。
 - 计划文件形如 `{"version":1,"steps":[{"id":"art","type":"image","model":"auto","prompt":"海边的日落"},{"id":"film","type":"video","model":"muse","image_urls":["{{art.job}}"],"prompt":"浪花拍打礁石"}]}`。可引用前置步骤的 `{{id.text}}`、`{{id.job}}`、`{{id.id}}`。本地素材写成 `input:image:0`，执行时传 `--image PATH`，视频、音频同理。不要在计划里写密钥。
-- 执行及恢复要有用户授权并加 `--yes`。默认串行，`--parallel` 在 1 到 4 之间。媒体的 `--max-points` 是每次生成的上限，对话和向量调用另计。独立保存每次执行的状态文件，其中包含输入和结果，应妥善保管。勿同时运行同一状态文件。断线后先恢复已有任务，未确认的同步调用应核对账单。输出文件已存在时需明确传 `--force`。
+- 执行及恢复要有用户授权并加 `--yes`。默认串行，`--parallel` 在 1 到 4 之间。媒体的 `--max-points` 是每次生成的上限，对话和向量调用另计。独立保存每次执行的状态文件，其中包含输入和结果，应妥善保管。勿同时运行同一状态文件。
+
+### 演唱口型同步
+
+用 Node 18+、FFmpeg 和 ffprobe，在 PATH 中可以找到这三个程序。使用原曲驱动嘴型，单张人物图默认 HappyWan 生成动作，再由 Sync Lipsync 3 复用同一人声校正唇形。可用 `--refine-model ID` 指定校正模型。已有等长或更长的正脸单人视频时，把两行的 `--image face.png` 都改成 `--video take.mp4`，默认使用 Sync Lipsync 3。歌曲和视频从同一时间点开始。
+
+```sh
+wingmuse flow plan --agent codex-desktop --type singing --image face.png --audio song.mp3 --output sing.json
+wingmuse flow run --agent codex-desktop --plan sing.json --image face.png --audio song.mp3 --state sing-state.json --yes --out performance.mp4
+wingmuse flow status --agent codex-desktop --state sing-state.json
+```
+
+- 默认先分离人声。已有等长、同起点的干声时，计划和执行命令都在原曲后追加 `--audio lead.wav`，跳过人声分离。第一条音频始终作为成片原声，不合成朗读，不加字幕。
+- 2–600 秒的原曲自动在低音量处切分，约每 30 秒一段，人物图每段两次视频模型调用，已有视频每段一次。片段保留重叠边缘，合成时按原曲时间轴裁回并核对音画时长。计费包括分离和各段生成，`--max-points` 限制单次媒体调用。选择其他模型前核对其输入与时长限制。
+- 中断时用 `wingmuse flow resume --agent codex-desktop --state sing-state.json --audio song.mp3 --yes --out performance.mp4`。有第二条音轨或本地视频时，恢复命令也需按原顺序提供。在同一状态下保留已完成片段并校验本地原件。
+- 成片在本地生成。唱词密集、多人合声、侧脸或嘴部遮挡会影响准确度，请抽检闭唇音、停顿和长音。没有显式歌词输入或逐字准确率保证。断线后先恢复已有任务，未确认的同步调用应核对账单。输出文件已存在时需明确传 `--force`。
 
 ---
 

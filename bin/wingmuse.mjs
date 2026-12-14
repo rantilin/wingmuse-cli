@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * WingMuse CLI (v0.4.0) — Official Open-Source Multimodal AI Agent & MCP Bridge
+ * WingMuse CLI (v0.5.0) — Official Open-Source Multimodal AI Agent & MCP Bridge
  * Homepage: https://www.meilinsc.com
  * Repository: https://github.com/rantilin/wingmuse-cli
  * License: MIT
@@ -14,7 +14,7 @@ import readline from "node:readline";
 import { spawnSync, exec } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const WM_VERSION = "0.4.0";
+const WM_VERSION = "0.5.0";
 const WM_DEFAULT_SITE = (process.env.WINGMUSE_SITE || "https://www.meilinsc.com").replace(/\/+$/, "");
 const HOME = os.homedir();
 const WM_HOME = path.join(HOME, ".wingmuse");
@@ -989,7 +989,7 @@ function selfInstallQuiet() {
     ensureDir(path.join(installRoot, "bin"));
     ensureDir(path.join(installRoot, "skills", "wingmuse-cli", "references"));
 
-    for (const file of ["wingmuse.mjs","orchestrate.mjs"]) {
+    for (const file of ["wingmuse.mjs","orchestrate.mjs","singing.mjs"]) {
       const src=path.join(__dirname,file), dst=path.join(installRoot,"bin",file);
       if(src!==dst) fs.copyFileSync(src,dst);
     }
@@ -1226,6 +1226,7 @@ function showHelp() {
   wingmuse model get --model ID             查看可用参数、媒体字段和生成模式
   wingmuse model pick --type video --prompt "风中的麦田" --quality standard
   wingmuse model run --model ID [--variant MODE] [--params-file JSON] [--file FIELD=PATH] [--wait] [--out FILE]
+  wingmuse flow plan --type singing --image portrait.png --audio song.mp3 --output sing.json  原唱逐字对口型，支持 --video
   wingmuse flow plan --prompt "做一条产品口播" [--ai] [--output plan.json]  加 --ai 会调用对话模型
   wingmuse flow run --plan plan.json --state run.json --yes [--max-points 单次媒体积分上限]
   wingmuse flow status --state run.json      查看步骤、任务编号和断点
@@ -1273,7 +1274,7 @@ async function main() {
     return writeJsonOut({version:WM_VERSION,plan_version:1,agent_flag:"--agent",stdout:"json",events:"stderr.ndjson",
       types:["chat","image","video","audio","text","model3d","file","embedding","rerank"],
       commands:["model list","model get","model pick","model run","flow plan","flow run","flow status","flow resume"],
-      plan_types:["chat","image","video","speech","music","digital-human"],references:["{{step.job}}","{{step.text}}","{{step.id}}"],
+      plan_types:["chat","image","video","speech","music","digital-human","singing"],singing:{requires:["ffmpeg","ffprobe"],max_seconds:600,master_audio:true,optional_vocal_stem:true},references:["{{step.job}}","{{step.text}}","{{step.id}}"],
       approvals:{flow_run:"--yes",flow_resume:"--yes",ai_plan:"chat usage",max_points:"per media job"}});
   }
   if (cmd === "onboard" || cmd === "init" || cmd === "quickstart") {

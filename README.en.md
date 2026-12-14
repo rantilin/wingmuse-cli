@@ -4,7 +4,7 @@
 
 **One-command signup (with ⚡10 free credits) & instant multimodal AI bridge for Doubao, WorkBuddy, Claude Code, Codex, Cursor, Trae, and OpenCode.**
 
-[![Version](https://img.shields.io/badge/version-0.4.0-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
+[![Version](https://img.shields.io/badge/version-0.5.0-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981?style=flat-square)](./LICENSE)
 [![MCP Ready](https://img.shields.io/badge/MCP-Stdio%20%26%20Streamable%20HTTP-2563eb?style=flat-square)](./README.md)
 
@@ -42,3 +42,7 @@ Released under the [MIT License](./LICENSE).
 ## Codex and model workflows
 
 On Node 18+, run `wingmuse capabilities` for the command contract. Pass `--agent codex-desktop` for Codex Desktop or `--agent codex` for the terminal. Use `model list --summary`, `model get --model ID`, and `model run --model ID` for any available modality. Inspect `schema`, `variants` and `media_fields` before supplying a parameter file. Use `flow plan --prompt TEXT --output plan.json` for a local preview. Adding `--ai` consumes a chat call. Run reviewed workflows with `flow run --plan plan.json --state run.json --yes`. Resume interrupted jobs with `flow resume --state run.json --yes`. The optional `--max-points` cap applies to each media call. Keep state files private.
+
+### Singing lip sync
+
+Run `wingmuse flow plan --agent codex-desktop --type singing --image face.png --audio song.mp3 --output sing.json` then `wingmuse flow run --agent codex-desktop --plan sing.json --image face.png --audio song.mp3 --state sing-state.json --yes --out performance.mp4`. Requires Node 18+, ffmpeg and ffprobe. Swap `--image` for `--video take.mp4` for matching single-face footage. Portraits use HappyWan followed by Sync Lipsync 3 (two video calls per segment). Existing footage uses only the second step. A second `--audio lead.wav` with an aligned isolated vocal skips separation. Tracks of 2–600 seconds are split near quiet phrase boundaries and joined locally with the original master. Each segment and the optional separation job can incur charges. Resume with the same audio and video arguments. Review the mouth movements for timing and occlusions.
