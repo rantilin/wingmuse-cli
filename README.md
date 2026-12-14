@@ -4,7 +4,7 @@
 
 **一条命令注册开户（立送 ⚡10 免费算力），让豆包、WorkBuddy、Claude Code、Codex、Cursor、Trae 等智能体一键接入百款全模态 AI 大模型**
 
-[![Version](https://img.shields.io/badge/version-0.3.0-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
+[![Version](https://img.shields.io/badge/version-0.4.0-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981?style=flat-square)](./LICENSE)
 [![MCP Ready](https://img.shields.io/badge/MCP-Stdio%20%26%20Streamable%20HTTP-2563eb?style=flat-square)](#4-主流智能体专属接入指南豆包--workbuddy--cursor--claude-code)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-f59e0b?style=flat-square)](./package.json)
@@ -13,6 +13,29 @@
 [**🌐 WingMuse 官方网站**](https://www.meilinsc.com) · [**🎨 模型与 Skill 广场**](https://www.meilinsc.com/account/discover) · [**📖 实战教程**](https://www.meilinsc.com/account/help) · [**💳 在线充值收银台**](https://www.meilinsc.com/agent-studio/?view=billing) · [**English README**](./README.en.md)
 
 </div>
+
+## Codex 与多步创作
+
+使用 Node.js 18 及以上版本。桌面版用 `--agent codex-desktop`，终端版用 `--agent codex`。已接入的设备可以沿用原授权。更新 Skill 用 `wingmuse self install --agent codex-desktop --install-skill`。
+
+```sh
+wingmuse capabilities
+wingmuse model list --agent codex-desktop --summary
+wingmuse model list --agent codex-desktop --task digital-human
+wingmuse model get --agent codex-desktop --model media:59c1766122f5589d
+wingmuse model pick --agent codex-desktop --type video --quality standard --prompt "风吹过麦田"
+wingmuse model run --agent codex-desktop --model media:5229ec84a27ffe82 --type speech --prompt "晚风吹过操场。" --wait --out voice.mp3
+wingmuse flow plan --agent codex-desktop --type digital-human --prompt "讲述春日校园" --output plan.json
+wingmuse flow run --agent codex-desktop --plan plan.json --yes --parallel 2 --state progress.json --out film.mp4
+wingmuse flow status --agent codex-desktop --state progress.json
+wingmuse flow resume --agent codex-desktop --state progress.json --yes
+```
+
+- `model list` 可按 `--type`、`--task`、`--q` 过滤。模型的细分能力在 `model get` 的 `variants`，用 `--variant ID` 指定。扩展模型按 `schema` 和 `media_fields` 传 `--params-file` 与 `--file 字段=路径`。普通模型可重复传 `--image`、`--video`、`--audio`。
+- 自动选型用 `model run --model auto --type image|video`。显式模型优先。图片和视频按目标、质量、规格、价格及近期稳定性选型。其他类型可以直接指定目录 ID。向量化和重排分别使用 `input` 或 `query`、`documents`。
+- 默认 `flow plan` 在本地拆解，不提交生成任务。加 `--ai` 会调用一次对话模型整理创作简报，按账号计费。计划支持 `chat`、`speech`、`music`、`digital-human`、`image`、`video`，可编辑 JSON 添加其他模型。数字人默认 HappyWan，提供形象、台词或配音可跳步。
+- 计划文件形如 `{"version":1,"steps":[{"id":"art","type":"image","model":"auto","prompt":"海边的日落"},{"id":"film","type":"video","model":"muse","image_urls":["{{art.job}}"],"prompt":"浪花拍打礁石"}]}`。可引用前置步骤的 `{{id.text}}`、`{{id.job}}`、`{{id.id}}`。本地素材写成 `input:image:0`，执行时传 `--image PATH`，视频、音频同理。不要在计划里写密钥。
+- 执行及恢复要有用户授权并加 `--yes`。默认串行，`--parallel` 在 1 到 4 之间。媒体的 `--max-points` 是每次生成的上限，对话和向量调用另计。独立保存每次执行的状态文件，其中包含输入和结果，应妥善保管。勿同时运行同一状态文件。断线后先恢复已有任务，未确认的同步调用应核对账单。输出文件已存在时需明确传 `--force`。
 
 ---
 

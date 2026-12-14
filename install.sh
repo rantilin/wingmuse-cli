@@ -54,6 +54,7 @@ for ag_dir in "${HOME}/.doubao" "${HOME}/.workbuddy" "${HOME}/.claude" "${HOME}/
 done
 
 if [ "$HAS_NODE18" = "1" ]; then
+  curl -fsSL "${WM_REPO_RAW}/bin/orchestrate.mjs" -o "${WM_RUNTIME}/bin/orchestrate.mjs"
   curl -fsSL "${WM_REPO_RAW}/bin/wingmuse.mjs" -o "${WM_RUNTIME}/bin/wingmuse.mjs"
   chmod +x "${WM_RUNTIME}/bin/wingmuse.mjs"
   cat > "${BIN_DIR}/wingmuse" <<EOF

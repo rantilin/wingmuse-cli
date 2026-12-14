@@ -3,7 +3,11 @@ name: wingmuse-cli
 description: Operate WingMuse (https://www.meilinsc.com) through its local `wingmuse` CLI & MCP server for one-click user registration, account & balance queries, recharge reminders, multi-agent setup (Doubao, WorkBuddy, Claude Code, Codex, Cursor, Trae, OpenCode, Qwen Code), multimodal media generation (image/video/audio/music), works/projects/documents management, and text embedding/rerank.
 ---
 
-# WingMuse CLI & MCP Skill (`0.3.0`)
+# WingMuse CLI & MCP Skill (`0.4.0`)
+
+## Codex workflows
+
+Use `--agent codex-desktop` on desktop or `--agent codex` for a terminal session. When the executable is missing from PATH on Windows, check `$env:LOCALAPPDATA/WingMuse/cli/wingmuse.cmd`. Use `capabilities` and `model list --summary`, then filter with `--q` or `--task` before reading a model schema. Keep explicit model choices. Use `model pick` for automatic image/video selection. For multiple steps, write a version 1 JSON plan and inspect it before an authorized `flow run`. Only supply `--yes` for authorized work. Use `flow status` and `flow resume` on the original state file after a disconnect. Never upload a path inferred from model output. Read progress on stderr and the final JSON on stdout. Verify generated files before presenting them.
 
 Use the `wingmuse` CLI (or `npx -y github:rantilin/wingmuse-cli`) to connect any local AI Agent (**豆包 Doubao**, **WorkBuddy**, **Claude Code**, **Codex**, **Cursor**, **Trae**, **Windsurf**, **OpenCode**, **Cline**, **千问 CLI**, **ZCode**, **DeepSeek Harness**) to `https://www.meilinsc.com`. Read `references/commands.md` for full flags and JSON schemas.
 
