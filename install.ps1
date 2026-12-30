@@ -1,4 +1,4 @@
-﻿# WingMuse CLI (v0.6.0) — One-Click Installer & Auto-Onboarding (Windows PowerShell)
+﻿# WingMuse CLI (v0.6.1) — One-Click Installer & Auto-Onboarding (Windows PowerShell)
 # Usage:
 #   irm https://raw.githubusercontent.com/rantilin/wingmuse-cli/main/install.ps1 | iex
 
@@ -13,12 +13,11 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Site = $Site.TrimEnd('/')
-$RepoRaw = 'https://raw.githubusercontent.com/rantilin/wingmuse-cli/main'
 $LocalApp = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $env:USERPROFILE 'AppData\Local' }
 $InstallDir = Join-Path $LocalApp 'WingMuse\cli'
 $RuntimeDir = Join-Path $env:USERPROFILE '.wingmuse\cli-runtime'
 
-Write-Host "🦋 正在安装 WingMuse CLI 0.6.0..." -ForegroundColor Cyan
+Write-Host "🦋 正在安装 WingMuse CLI 0.6.1..." -ForegroundColor Cyan
 
 # 1. Install official Windows PowerShell bundle (provides zero-dependency fallback + skills)
 $meta = Invoke-RestMethod -UseBasicParsing -Uri "$Site/agent-studio/api/cli/downloads/meta"
@@ -27,44 +26,6 @@ if ($expectedZipSha -notmatch '^[0-9a-fA-F]{64}$') {
     throw "未获取到有效的 WingMuse CLI 安装包 SHA-256 校验值，已中止安装。"
 }
 $zipUrl = if ($meta.windows_amd64.sha256_url) { "$Site$($meta.windows_amd64.sha256_url)" } else { "$Site/agent-studio/api/cli/downloads/wingmuse-cli-windows.zip" }
-
-function Get-VerifiedFile([string]$Name, [string]$DestPath, [string]$PrimaryUrl, [string]$FallbackUrl) {
-    $exp = if ($meta -and $meta.files -and $meta.files.$Name -and $meta.files.$Name.sha256) { [string]$meta.files.$Name.sha256 } else { '' }
-    if ($exp -notmatch '^[0-9a-fA-F]{64}$') {
-        throw "未获取到 $Name 的有效 SHA-256 校验值，已中止安装。"
-    }
-    $expLow = $exp.ToLowerInvariant()
-    $tmpFile = "$DestPath.part"
-    try {
-        Invoke-WebRequest -UseBasicParsing -Uri $PrimaryUrl -OutFile $tmpFile
-        $act = (Get-FileHash -LiteralPath $tmpFile -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($act -ne $expLow -and $FallbackUrl) {
-            Write-Host "ℹ️ $Name 主源哈希与站点版本不一致，切换至站点校验镜像..." -ForegroundColor Yellow
-            Invoke-WebRequest -UseBasicParsing -Uri $FallbackUrl -OutFile $tmpFile
-            $act = (Get-FileHash -LiteralPath $tmpFile -Algorithm SHA256).Hash.ToLowerInvariant()
-        }
-        if ($act -ne $expLow) {
-            throw "$Name SHA-256 校验失败（期望 $expLow，实际 $act）。"
-        }
-        Move-Item -LiteralPath $tmpFile -Destination $DestPath -Force
-    } catch {
-        Remove-Item -LiteralPath $tmpFile -Force -ErrorAction SilentlyContinue
-        if ($FallbackUrl) {
-            try {
-                Invoke-WebRequest -UseBasicParsing -Uri $FallbackUrl -OutFile $tmpFile
-                $act2 = (Get-FileHash -LiteralPath $tmpFile -Algorithm SHA256).Hash.ToLowerInvariant()
-                if ($act2 -ne $expLow) {
-                    throw "$Name 镜像 SHA-256 校验失败（期望 $expLow，实际 $act2）。"
-                }
-                Move-Item -LiteralPath $tmpFile -Destination $DestPath -Force
-                return
-            } finally {
-                Remove-Item -LiteralPath $tmpFile -Force -ErrorAction SilentlyContinue
-            }
-        }
-        throw
-    }
-}
 
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('wingmuse-cli-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp -Force | Out-Null
@@ -77,6 +38,7 @@ try {
     }
     Expand-Archive -Path $zip -DestinationPath $tmp -Force
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tmp 'wingmuse.ps1') self install | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'WingMuse CLI 安装失败。' }
 } finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
@@ -93,11 +55,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
 if ($hasNode18) {
     New-Item -ItemType Directory -Path (Join-Path $RuntimeDir 'bin') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $RuntimeDir 'skills\wingmuse-cli\references') -Force | Out-Null
-    foreach ($mjs in @('orchestrate.mjs', 'singing.mjs', 'speech.mjs', 'matrix.mjs', 'wingmuse.mjs')) {
-        $expMjs = if ($meta -and $meta.files -and $meta.files.$mjs -and $meta.files.$mjs.sha256) { ([string]$meta.files.$mjs.sha256).ToLowerInvariant() } else { '' }
-        $mirrorUrl = if ($expMjs) { "$Site/agent-studio/api/cli/downloads/sha256/$expMjs/$mjs" } else { "$Site/agent-studio/api/cli/downloads/$mjs" }
-        Get-VerifiedFile $mjs (Join-Path $RuntimeDir "bin\$mjs") "$RepoRaw/bin/$mjs" $mirrorUrl
-    }
+    # The SHA-256 verified ZIP already contains the complete Node entry.
+    Copy-Item -LiteralPath (Join-Path $InstallDir 'wingmuse.mjs') -Destination (Join-Path $RuntimeDir 'bin\wingmuse.mjs') -Force
     Copy-Item -LiteralPath (Join-Path $InstallDir 'skills\wingmuse-cli\SKILL.md') -Destination (Join-Path $RuntimeDir 'skills\wingmuse-cli\SKILL.md') -Force -ErrorAction SilentlyContinue
     Copy-Item -LiteralPath (Join-Path $InstallDir 'skills\wingmuse-cli\references\commands.md') -Destination (Join-Path $RuntimeDir 'skills\wingmuse-cli\references\commands.md') -Force -ErrorAction SilentlyContinue
     $cmdContent = "@echo off`r`nnode `"$(Join-Path $RuntimeDir 'bin\wingmuse.mjs')`" %*`r`n"

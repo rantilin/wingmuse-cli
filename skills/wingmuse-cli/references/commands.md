@@ -1,6 +1,15 @@
-# WingMuse CLI Command Reference (`0.6.0`)
+# WingMuse CLI Command Reference (`0.6.1`)
 
 Set `<cli>` to `wingmuse` (or `npx -y github:rantilin/wingmuse-cli`). Default site: `https://www.meilinsc.com`.
+
+## Upgrade with Node.js 18+
+
+Choose one command to install the latest CLI with Matrix support.
+
+- For a CLI with self-update support, run `wingmuse update` once.
+- For an older CLI that only reports available updates, or if you’re unsure, run `npx -y github:rantilin/wingmuse-cli self install` directly. No preliminary update is needed.
+
+Use `wingmuse version` to verify the installed version. `wingmuse update --check` only checks for available updates.
 
 ## Matrix management
 

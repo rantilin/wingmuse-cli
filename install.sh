@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# WingMuse CLI (v0.6.0) — One-Click Installer & Auto-Onboarding (macOS / Linux)
+# WingMuse CLI (v0.6.1) — One-Click Installer & Auto-Onboarding (macOS / Linux)
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/rantilin/wingmuse-cli/main/install.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/rantilin/wingmuse-cli/main/install.sh | sh -s -- --no-onboard
@@ -25,7 +25,7 @@ done
 WM_SITE="${WM_SITE%/}"
 mkdir -p "$BIN_DIR" "$WM_RUNTIME/bin" "$WM_RUNTIME/skills/wingmuse-cli/references" "$SKILL_DIR/references"
 
-echo "🦋 正在安装 WingMuse CLI 0.6.0（SHA-256 完整性校验，暂未附加系统代码签名）..."
+echo "🦋 正在安装 WingMuse CLI 0.6.1（SHA-256 完整性校验，暂未附加系统代码签名）..."
 
 META_JSON="$(curl -fsSL "${WM_SITE}/agent-studio/api/cli/downloads/meta")"
 TMP_DL="$(mktemp -d)"
@@ -111,9 +111,7 @@ for ag_dir in "${HOME}/.doubao" "${HOME}/.workbuddy" "${HOME}/.claude" "${HOME}/
 done
 
 if [ "$HAS_NODE18" = "1" ]; then
-  for mjs in orchestrate.mjs singing.mjs speech.mjs matrix.mjs wingmuse.mjs; do
-    download_verified "$mjs" "${WM_REPO_RAW}/bin/${mjs}" "${WM_SITE}/agent-studio/api/cli/downloads/${mjs}" "${WM_RUNTIME}/bin/${mjs}"
-  done
+  download_verified "wingmuse.mjs" "${WM_REPO_RAW}/bin/wingmuse.mjs" "${WM_SITE}/agent-studio/api/cli/downloads/wingmuse.mjs" "${WM_RUNTIME}/bin/wingmuse.mjs"
   chmod +x "${WM_RUNTIME}/bin/wingmuse.mjs"
   cat > "${BIN_DIR}/wingmuse" <<EOF
 #!/usr/bin/env sh

@@ -4,7 +4,7 @@
 
 **一条命令注册开户（立送 ⚡10 免费算力），让豆包、WorkBuddy、Claude Code、Codex、Cursor、Trae 等智能体一键接入百款全模态 AI 大模型**
 
-[![Version](https://img.shields.io/badge/version-0.6.0-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
+[![Version](https://img.shields.io/badge/version-0.6.1-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981?style=flat-square)](./LICENSE)
 [![MCP Ready](https://img.shields.io/badge/MCP-Stdio%20%26%20Streamable%20HTTP-2563eb?style=flat-square)](#4-主流智能体专属接入指南豆包--workbuddy--cursor--claude-code)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-f59e0b?style=flat-square)](./package.json)
@@ -14,9 +14,20 @@
 
 </div>
 
+## 一条命令升级到 0.6.1
+
+使用 Node.js 18 或更高版本。根据当前安装情况选一条命令，升级时会一并安装矩阵模块。
+
+| 当前安装情况 | 运行命令 |
+| --- | --- |
+| CLI 支持自动更新 | `wingmuse update` |
+| 旧版只能查询版本，或不确定是否支持自动更新 | `npx -y github:rantilin/wingmuse-cli self install` |
+
+选择第二条时直接运行即可，无需先执行 `wingmuse update`。升级后可用 `wingmuse version` 查看版本。
+
 ## 矩阵管理
 
-0.6.0 新增账号、内容、创作、发布、消息、数据、云手机和团队八个板块。需要 Node.js 18 或更高版本和支持矩阵 CLI 的服务端。先查询可用空间，再把下方的 WS_ID 换成工作区编号。
+矩阵命令覆盖账号、内容、创作、发布、消息、数据、云手机和团队八个板块。联网操作需要支持矩阵 CLI 的服务端。先查询可用空间，再把下方的 WS_ID 换成工作区编号。
 
 ```sh
 wingmuse matrix help
@@ -285,6 +296,10 @@ wingmuse agent restore --agent workbuddy
 - **备份可逆**：修改任何第三方智能体配置文件前均自动建立 SHA-256 备份清单，`wingmuse agent restore` 秒级复原。
 
 ---
+
+## 开发与打包
+
+运行时只依赖 Node.js 内置模块。修改 `src/wingmuse.mjs` 或 `bin/` 下的功能模块后，在包目录运行 `npm install`、`npm run build:cli` 和 `npm test`。将生成的 `bin/wingmuse.mjs` 一并提交。用 `npm run check:cli` 检查单文件入口是否与源码一致。旧更新器仍会请求独立模块，请保留原有下载名。
 
 ## 📄 开源协议
 
