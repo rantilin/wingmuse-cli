@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {planFor,validatePlan,expand,filterModels,orchestrate} from "../bin/orchestrate.mjs";
@@ -111,4 +113,117 @@ test("parallel execution releases dependents after both inputs, status hides pro
   assert.equal(report.completed,true);
   assert.equal(report.steps.length,4);
   assert.doesNotMatch(JSON.stringify(report),/fake-token|校园口播/);
+});
+
+test("long render keeps the same receipt, heartbeats contain no prompts or estimated progress",async()=>{
+  const {waitForJob}=await import("../bin/orchestrate.mjs");
+  const events=[];
+  let ms=0,reads=0;
+  const job=await waitForJob({
+    id:"city",now:()=>ms,sleep:async n=>{ms+=n;},event:e=>events.push(e),
+    read:async id=>{
+      assert.equal(id,"city");
+      reads++;
+      return {id,status:ms<1500000?"processing":"completed",progress:95,prompt:"private"};
+    }
+  });
+  assert.equal(job.status,"completed");
+  assert.ok(reads<200);
+  assert.ok(events.length>=20 && events.length<=26);
+  assert.ok(events.every(e=>e.generation_id==="city" && e.event==="generation_waiting" && !("progress" in e)));
+  assert.doesNotMatch(JSON.stringify(events),/private/);
+});
+
+test("a wait timeout carries a resumable receipt, cancellation is terminal",async()=>{
+  const {waitForJob}=await import("../bin/orchestrate.mjs");
+  let ms=0;
+  const args={id:"city",timeout:"2",state:"flow.json",now:()=>ms,sleep:async n=>{ms+=n;},
+    event:()=>{},read:async id=>({id,status:"processing"})};
+  await assert.rejects(waitForJob(args),e=>{
+    assert.equal(e.code,"generation_pending");
+    assert.deepEqual(e.details,{generation_id:"city",status:"processing",elapsed_seconds:2,state:"flow.json"});
+    return true;
+  });
+  for(const status of ["completed","failed","canceled","cancelled"])
+    assert.equal((await waitForJob({...args,initial:{status}})).status,status);
+  assert.equal(ms,2000);
+});
+
+test("invalid timeout is rejected before paid work",async t=>{
+  const {run,requests}=fixture(t);
+  for(const timeout of ["0","-1","no",true,"1.5"])
+    await assert.rejects(run("model","run",{model:"v2",prompt:"go",wait:true,timeout}),/timeout/);
+  assert.equal(requests.length,0);
+});
+
+test("flow timeout persists processing status and resume polls without submitting again",async t=>{
+  const {dir}=fixture(t);
+  const state=join(dir,"render.json");
+  let submits=0,complete=false,output;
+  const run=sub=>orchestrate({
+    cmd:"flow",sub,flags:{type:"video",model:"video",prompt:"private",timeout:1,state,yes:true},
+    lists:{},ctx:defaultCtx,pos:[],out:v=>output=v,event:()=>{},
+    http:async(method,url)=>{
+      if (url.endsWith("/models/video")) return {text:JSON.stringify({type:"video",id:"video"})};
+      if (method==="POST") {
+        assert.ok(url.endsWith("/generations"));
+        submits++;
+        return {text:JSON.stringify({id:"city",status:"queued"})};
+      }
+      assert.ok(url.endsWith("/jobs/city"));
+      return {text:JSON.stringify({id:"city",status:complete?"completed":"processing"})};
+    }
+  });
+  await assert.rejects(run("run"),e=>e.code==="generation_pending" && e.details.state===state);
+  await run("status");
+  assert.equal(output.steps[0].status,"processing");
+  assert.ok(output.steps[0].checked_at);
+  complete=true;
+  await run("resume");
+  assert.equal(output.status,"completed");
+  assert.equal(submits,1);
+});
+
+test("project list passes canvas filters and pagination to the server",t=>{
+  const {dir}=fixture(t);
+  const mock=join(dir,"projects.cjs");
+  mkdirSync(join(dir,".wingmuse"));
+  writeFileSync(join(dir,".wingmuse","session.json"), JSON.stringify({session_token:"test-only",site:"https://example.invalid"}));
+  writeFileSync(mock,`
+    global.fetch=async (url,options)=>{
+      if(options.method!=="GET" || !url.endsWith("/tools/projects?kind=canvas&limit=1&offset=2")) process.exit(99);
+      return Response.json({total:3,projects:[{id:"cloud-canvas",kind:"canvas",node_count:9}]});
+    };
+  `);
+  const cli=fileURLToPath(new URL("../bin/wingmuse.mjs",import.meta.url));
+  const result=spawnSync(process.execPath,["--require",mock,cli,"project","list","--agent","codex-desktop",
+    "--kind","canvas","--limit","1","--offset","2"],{
+    env:{...process.env,HOME:dir,USERPROFILE:dir},encoding:"utf8",timeout:10000
+  });
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(JSON.parse(result.stdout).projects[0].node_count,9);
+});
+
+test("generation wait never exits successfully without saving a pending download",t=>{
+  const {dir}=fixture(t);
+  const out=join(dir,"out.mp4"), mock=join(dir,"server.cjs");
+  mkdirSync(join(dir,".wingmuse"));
+  writeFileSync(join(dir,".wingmuse","session.json"), JSON.stringify({session_token:"test-only",site:"https://example.invalid"}));
+  writeFileSync(mock,`
+    global.fetch=async (url,options)=>{
+      if(options.method!=="GET" || !url.endsWith("/jobs/city")) process.exit(99);
+      return Response.json({id:"city",status:"processing",progress:95});
+    };
+  `);
+  const cli=fileURLToPath(new URL("../bin/wingmuse.mjs",import.meta.url));
+  const result=spawnSync(process.execPath,["--require",mock,cli,"generation","wait","--agent","codex-desktop",
+    "--generation","city","--out",out,"--timeout","1"],{
+    env:{...process.env,HOME:dir,USERPROFILE:dir},encoding:"utf8",timeout:10000
+  });
+  assert.equal(result.status,3,result.stderr);
+  const receipt=JSON.parse(result.stdout);
+  assert.equal(receipt.code,"generation_pending");
+  assert.equal(receipt.generation_id,"city");
+  assert.equal(receipt.status,"processing");
+  assert.equal(existsSync(out),false);
 });

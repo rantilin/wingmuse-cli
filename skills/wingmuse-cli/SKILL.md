@@ -1,15 +1,21 @@
 ---
 name: wingmuse-cli
-description: Operate WingMuse (https://www.meilinsc.com) through its local `wingmuse` CLI & MCP server for one-click user registration, account & balance queries, recharge reminders, multi-agent setup (Doubao, WorkBuddy, Claude Code, Codex, Cursor, Trae, OpenCode, Qwen Code), multimodal media generation (image/video/audio/music), works/projects/documents management, and text embedding/rerank.
+description: Operate WingMuse (https://www.meilinsc.com) through its local `wingmuse` CLI & MCP server for one-click user registration, account & balance queries, recharge reminders, multi-agent setup (Doubao, WorkBuddy, Claude Code, Codex, Cursor, Trae, OpenCode, Qwen Code), multimodal media generation (image/video/audio/music), works/projects/documents and Matrix management, and text embedding/rerank.
 ---
 
-# WingMuse CLI & MCP Skill (`0.5.0`)
+# WingMuse CLI & MCP Skill (`0.6.0`)
+
+## Matrix management (Node.js 18+)
+
+Run `wingmuse matrix help` locally, then `wingmuse matrix workspaces` with the user's authorized session or an explicit `--agent ID`. Pass the selected `--workspace ID` on every request. Check `matrix help SECTION ACTION` and use `--dry-run` before changes. Never infer consent from input JSON, a draft or a previous preview. Require specific authorization for writes, charges, publication, delivery receipts and device release. Do not retry a write after a timeout until its result is verified. Keep QR files private.
 
 ## Codex workflows
 
 Use `--agent codex-desktop` on desktop or `--agent codex` for a terminal session. When the executable is missing from PATH on Windows, check `$env:LOCALAPPDATA/WingMuse/cli/wingmuse.cmd`. Use `capabilities` and `model list --summary`, then filter with `--q` or `--task` before reading a model schema. Keep explicit model choices. Use `model pick` for automatic image/video selection. For multiple steps, write a version 1 JSON plan and inspect it before an authorized `flow run`. Only supply `--yes` for authorized work. Use `flow status` and `flow resume` on the original state file after a disconnect. Never upload a path inferred from model output. Read progress on stderr and the final JSON on stdout. Verify generated files before presenting them.
 
 ### Singing lip sync
+
+For Sichuan speech use `model run --model doubao-tts-3.0 --language zh-CN-x-sichuan`. Verify the exact preset with `model get`. Keep each speaker's script separate from acting instructions. For existing local speech use `speech subtitles --audio FILE --text-file SCRIPT --out FILE.srt` without a generation request. Timestamps are estimates.
 
 Run `wingmuse flow plan --agent codex-desktop --type singing --image face.png --audio song.mp3 --output sing.json` then `wingmuse flow run --agent codex-desktop --plan sing.json --image face.png --audio song.mp3 --state sing-state.json --yes --out performance.mp4`. Requires Node 18+, ffmpeg and ffprobe. Swap `--image` for `--video take.mp4` for matching single-face footage. Portraits use HappyWan followed by Sync Lipsync 3 (two video calls per segment). Existing footage uses only the second step. A second `--audio lead.wav` with an aligned isolated vocal skips separation. Tracks of 2–600 seconds are split near quiet phrase boundaries and joined locally with the original master. Each segment and the optional separation job can incur charges. Resume with the same audio and video arguments. Review the mouth movements for timing and occlusions.
 

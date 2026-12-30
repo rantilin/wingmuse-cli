@@ -4,7 +4,7 @@
 
 **One-command signup (with ⚡10 free credits) & instant multimodal AI bridge for Doubao, WorkBuddy, Claude Code, Codex, Cursor, Trae, and OpenCode.**
 
-[![Version](https://img.shields.io/badge/version-0.5.0-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
+[![Version](https://img.shields.io/badge/version-0.6.0-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981?style=flat-square)](./LICENSE)
 [![MCP Ready](https://img.shields.io/badge/MCP-Stdio%20%26%20Streamable%20HTTP-2563eb?style=flat-square)](./README.md)
 
@@ -13,6 +13,10 @@
 </div>
 
 ---
+
+## Matrix management
+
+With Node.js 18+ and a compatible server, run `wingmuse matrix help` to explore accounts, content, creation, publishing, inbox, analytics, cloud phones and team management. Select a workspace with `wingmuse matrix workspaces`, then pass `--workspace ID`. Preview changes locally with `--dry-run`. See the [Matrix command examples](./skills/wingmuse-cli/references/commands.md#matrix-management).
 
 ## Quick Start (Install + Register + Connect Agents in 30s)
 
@@ -46,3 +50,7 @@ On Node 18+, run `wingmuse capabilities` for the command contract. Pass `--agent
 ### Singing lip sync
 
 Run `wingmuse flow plan --agent codex-desktop --type singing --image face.png --audio song.mp3 --output sing.json` then `wingmuse flow run --agent codex-desktop --plan sing.json --image face.png --audio song.mp3 --state sing-state.json --yes --out performance.mp4`. Requires Node 18+, ffmpeg and ffprobe. Swap `--image` for `--video take.mp4` for matching single-face footage. Portraits use HappyWan followed by Sync Lipsync 3 (two video calls per segment). Existing footage uses only the second step. A second `--audio lead.wav` with an aligned isolated vocal skips separation. Tracks of 2–600 seconds are split near quiet phrase boundaries and joined locally with the original master. Each segment and the optional separation job can incur charges. Resume with the same audio and video arguments. Review the mouth movements for timing and occlusions.
+
+### Speech and local subtitles
+
+Use `wingmuse model get --agent codex-desktop --model doubao-tts-3.0` to inspect supported voices. Pass `--language zh-CN-x-sichuan --dialect-boost` for Sichuan acting guidance. Keep `--instructions` separate from `--text-file`. Preview with `model run --dry-run` before submitting. Add `--out call.mp3 --srt call.srt` to save both files. For an existing recording run `wingmuse speech subtitles --audio call.mp3 --text-file lines.txt --out call.srt` offline. FFmpeg and ffprobe are required for local subtitles. Timing is estimated from pauses.

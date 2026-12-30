@@ -1,6 +1,30 @@
-# WingMuse CLI Command Reference (`0.5.0`)
+# WingMuse CLI Command Reference (`0.6.0`)
 
 Set `<cli>` to `wingmuse` (or `npx -y github:rantilin/wingmuse-cli`). Default site: `https://www.meilinsc.com`.
+
+## Matrix management
+
+```text
+<cli> matrix help [SECTION] [ACTION]
+<cli> matrix workspaces [--agent AGENT_ID]
+<cli> matrix bootstrap --workspace WS
+<cli> matrix accounts list --workspace WS [--platform douyin] [--status active] [--q TEXT]
+<cli> matrix content list --workspace WS [--source SOURCE] [--kind video]
+<cli> matrix content upload --workspace WS --file PATH --kind video --dry-run
+<cli> matrix create list --workspace WS
+<cli> matrix create estimate --workspace WS --mode gen_hooks --count 2
+<cli> matrix publish preflight --workspace WS --params-file posts.json --dry-run
+<cli> matrix publish list --workspace WS [--approval-state pending]
+<cli> matrix publish execute --workspace WS --id TASK_ID --dry-run
+<cli> matrix inbox leads --workspace WS [--account-id ID]
+<cli> matrix analytics overview --workspace WS --days 7
+<cli> matrix phones list --workspace WS --limit 20
+<cli> matrix team list --workspace WS
+```
+
+Use Node.js 18+ with a server supporting the Matrix CLI. Omit `--workspace` for the personal workspace. An explicit `--agent` uses that agent's tool token. For JSON payloads supply `--params` or `--params-file FILE` (use `-` for stdin). Preflight and bulk task files contain an object with an `items` array of up to 80 posts. Each post has its own `account_id`, `title`, `publish_type` and media fields. For downloads specify `--out FILE`. Files are protected from overwrite unless `--force` is given.
+
+`--dry-run` checks local parameters only. All non-GET requests need `--yes`, including preflight. Bulk tasks follow team approval rules. Only use `publish bulk --skip-approval` with explicit authorization. Execution defaults to a draft. After approval, actual publication additionally needs `--mode publish --confirm-publish`. Charges, posting receipts and device release require `--confirm-charge`, `--confirm-published` and `--confirm-release` respectively. Use the web app for SMS challenges, remote device control and enabling recurring charges.
 
 ## 1. One-Click Install, Onboarding, Register & MCP
 ```text
@@ -67,9 +91,9 @@ Supported `AGENT_ID`: `doubao` (alias `豆包`), `workbuddy` (alias `workbady`),
 <cli> message list
 <cli> message get --message MSG_ID
 
-<cli> project list [--kind canvas|comic|multiframe|ppt|ecommerce|novel]
+<cli> project list [--kind canvas|comic|multiframe|ppt|ecommerce|novel] [--limit 20] [--offset 0]
 <cli> project get --project PROJECT_ID [--kind KIND]
-<cli> project export --project PROJECT_ID --output ./snapshot.json [--force]
+<cli> project export --project PROJECT_ID [--kind KIND] --output ./snapshot.json [--force]
 
 <cli> music analyze [--file ./song.mp3 | --audio PLATFORM_URL] [--force]
 <cli> music get --analysis ANALYSIS_ID
@@ -118,3 +142,19 @@ wingmuse flow status --agent codex-desktop --state sing-state.json
 - 2–600 秒的原曲自动在低音量处切分，约每 30 秒一段，人物图每段两次视频模型调用，已有视频每段一次。片段保留重叠边缘，合成时按原曲时间轴裁回并核对音画时长。计费包括分离和各段生成，`--max-points` 限制单次媒体调用。选择其他模型前核对其输入与时长限制。
 - 中断时用 `wingmuse flow resume --agent codex-desktop --state sing-state.json --audio song.mp3 --yes --out performance.mp4`。有第二条音轨或本地视频时，恢复命令也需按原顺序提供。在同一状态下保留已完成片段并校验本地原件。
 - 成片在本地生成。唱词密集、多人合声、侧脸或嘴部遮挡会影响准确度，请抽检闭唇音、停顿和长音。没有显式歌词输入或逐字准确率保证。断线后先恢复已有任务，未确认的同步调用应核对账单。输出文件已存在时需明确传 `--force`。
+
+## Seed Speech 3.0 and SRT
+
+```text
+<cli> model run --agent AGENT_ID --model doubao-tts-3.0 --text-file lines.txt --voice VOICE_ID --language 四川话 --dialect-boost --instructions TEXT --speed 1 --out call.mp3 --srt call.srt --dry-run
+<cli> generation wait --agent AGENT_ID --generation ID --out call.mp3 --text-file lines.txt --srt call.srt
+<cli> speech subtitles --audio call.mp3 --text-file lines.txt --out local.srt
+```
+
+Remove `--dry-run` after authorization. `generation create` also accepts these speech controls. The CLI maps `language_code`, `instructions`, and `response_format` to `language`, `voice_instruction`, and `output_format`. Sichuan `dialect_boost` adds acting guidance. `enable_subtitle: true` requires explicit audio and SRT paths. Timings are local waveform estimates, up to 1 hour and 10,000 script characters. Provide the full script when recovering jobs. FFmpeg and ffprobe must be on PATH for SRT export. Successful exports include `duration_seconds`, `subtitle_path`, `subtitle_count` and `alignment`.
+
+## 长任务等待和恢复
+
+`generation wait`、`generation create --wait`、`model run --wait` 和 `flow run/resume` 支持 `--timeout 秒数`。默认每个任务等待 3600 秒。等待期间，stderr 的 `generation_waiting` 事件提供任务编号、状态和本次已等待秒数。
+
+退出码 3 和 `generation_pending` 表示本机停止等待，服务端仍有任务。不要重新提交。单个任务按返回的 `generation_id` 运行 `wingmuse generation wait --agent codex-desktop --generation ID --out video.mp4`。流程按原状态文件运行 `wingmuse flow resume --agent codex-desktop --state progress.json --yes --out video.mp4`，保留原有素材参数。离线 `flow status` 的 `checked_at` 表示最近一次写入状态文件的时间。

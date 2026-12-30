@@ -34,15 +34,15 @@ export function validateSinging(step,last) {
     requireValue(typeof ref==="string" && (new RegExp("^input:"+kind+":\\d+$").test(ref)||/^job:[a-f0-9]{32}$/i.test(ref)||/^\{\{[a-z][a-z0-9_-]*\.job\}\}$/i.test(ref)),"演唱只读取命令行指定的音视频或本人已完成的作品。");
   }
 }
-function tool(name,args,limit=4*1024*1024){
+export function tool(name,args,limit=4*1024*1024){
   const r=spawnSync(name,args,{windowsHide:true,timeout:300000,maxBuffer:limit});
-  if(r.error?.code==="ENOENT")throw new Error("演唱编排需要在 PATH 安装 ffmpeg 和 ffprobe。");
+  if(r.error?.code==="ENOENT")throw new Error("音频处理需要在 PATH 安装 ffmpeg 和 ffprobe。");
   if(r.error || r.status!==0)throw new Error(name+" 处理失败 "+(r.error?.message||r.stderr?.toString().slice(-400)));
   return r.stdout;
 }
-const safe=["-protocol_whitelist","file,pipe","-format_whitelist","mov,mp4,m4a,3gp,3g2,mj2,mp3,wav,flac,aac,ogg,matroska,webm"];
+export const safe=["-protocol_whitelist","file,pipe","-format_whitelist","mov,mp4,m4a,3gp,3g2,mj2,mp3,wav,flac,aac,ogg,matroska,webm"];
 const ff=(...args)=>tool("ffmpeg",["-nostdin","-loglevel","error","-y",...args],16*1024*1024);
-function seconds(file,stream){
+export function seconds(file,stream){
   const info=JSON.parse(tool("ffprobe",["-v","error",...safe,"-select_streams",stream+":0","-show_entries","stream=duration:format=duration","-of","json",file]));
   const d=Number(info.streams?.[0]?.duration||info.format?.duration);
   requireValue(info.streams?.length && d>0 && Number.isFinite(d),"未找到可用的音频或视频轨道。");

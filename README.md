@@ -4,7 +4,7 @@
 
 **一条命令注册开户（立送 ⚡10 免费算力），让豆包、WorkBuddy、Claude Code、Codex、Cursor、Trae 等智能体一键接入百款全模态 AI 大模型**
 
-[![Version](https://img.shields.io/badge/version-0.5.0-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
+[![Version](https://img.shields.io/badge/version-0.6.0-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981?style=flat-square)](./LICENSE)
 [![MCP Ready](https://img.shields.io/badge/MCP-Stdio%20%26%20Streamable%20HTTP-2563eb?style=flat-square)](#4-主流智能体专属接入指南豆包--workbuddy--cursor--claude-code)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-f59e0b?style=flat-square)](./package.json)
@@ -13,6 +13,20 @@
 [**🌐 WingMuse 官方网站**](https://www.meilinsc.com) · [**🎨 模型与 Skill 广场**](https://www.meilinsc.com/account/discover) · [**📖 实战教程**](https://www.meilinsc.com/account/help) · [**💳 在线充值收银台**](https://www.meilinsc.com/agent-studio/?view=billing) · [**English README**](./README.en.md)
 
 </div>
+
+## 矩阵管理
+
+0.6.0 新增账号、内容、创作、发布、消息、数据、云手机和团队八个板块。需要 Node.js 18 或更高版本和支持矩阵 CLI 的服务端。先查询可用空间，再把下方的 WS_ID 换成工作区编号。
+
+```sh
+wingmuse matrix help
+wingmuse matrix workspaces
+wingmuse matrix accounts list --workspace WS_ID --platform douyin
+wingmuse matrix content list --workspace WS_ID --kind video
+wingmuse matrix publish execute --workspace WS_ID --id TASK_ID --dry-run
+```
+
+用 `wingmuse matrix help publish execute` 查看单条命令的参数。写操作先用 `--dry-run` 离线检查，再按授权加 `--yes`。正式发布另需 `--mode publish --confirm-publish`，计费另需 `--confirm-charge`。参阅[矩阵命令示例](./skills/wingmuse-cli/references/commands.md#matrix-management)。
 
 ## Codex 与多步创作
 
@@ -36,6 +50,17 @@ wingmuse flow resume --agent codex-desktop --state progress.json --yes
 - 默认 `flow plan` 在本地拆解，不提交生成任务。加 `--ai` 会调用一次对话模型整理创作简报，按账号计费。计划支持 `singing`、`chat`、`speech`、`music`、`digital-human`、`image`、`video`，可编辑 JSON 添加其他模型。数字人默认 HappyWan，提供形象、台词或配音可跳步。
 - 计划文件形如 `{"version":1,"steps":[{"id":"art","type":"image","model":"auto","prompt":"海边的日落"},{"id":"film","type":"video","model":"muse","image_urls":["{{art.job}}"],"prompt":"浪花拍打礁石"}]}`。可引用前置步骤的 `{{id.text}}`、`{{id.job}}`、`{{id.id}}`。本地素材写成 `input:image:0`，执行时传 `--image PATH`，视频、音频同理。不要在计划里写密钥。
 - 执行及恢复要有用户授权并加 `--yes`。默认串行，`--parallel` 在 1 到 4 之间。媒体的 `--max-points` 是每次生成的上限，对话和向量调用另计。独立保存每次执行的状态文件，其中包含输入和结果，应妥善保管。勿同时运行同一状态文件。
+
+### 四川话配音和本地字幕
+
+先用 `model get --model doubao-tts-3.0` 查看支持的音色。每个角色使用自己的台词文件和参数。以下示例只生成四川话客服，其他角色可保留原录音。
+
+```sh
+wingmuse model run --agent codex-desktop --model doubao-tts-3.0 --text-file 客服.txt --voice multi_female_jietingkefu_wanjun_v3_uranus_bigtts --language 四川话 --dialect-boost --instructions "电话回访，耐心听对方说完" --speed 1 --out 客服.mp3 --srt 客服.srt --dry-run
+wingmuse speech subtitles --audio 客服.mp3 --text-file 客服.txt --out 校对.srt
+```
+
+第一条命令预览参数，获得生成授权后去掉 `--dry-run`。方言强化通过 `voice_instruction` 补充四川话语气提示。第二条命令只读取本地录音和原文，无需登录。字幕依赖 FFmpeg 和 ffprobe，按波形停顿估算时间，适合单人干声。导出前请核对台词与录音，特别是改词、长停顿和多人重叠处。已有任务可用 `generation wait --agent codex-desktop --generation ID --out 客服.mp3 --text-file 客服.txt --srt 客服.srt` 取回，避免重提。
 
 ### 演唱口型同步
 

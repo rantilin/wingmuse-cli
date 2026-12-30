@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import {annotate,checkVoice,prepareSpeech,speechModel} from "./speech.mjs";
 import {singingPlan, validateSinging, preflight, uploadMaster, renderSinging} from "./singing.mjs";
 
 const presets = {
@@ -15,6 +16,40 @@ const refs = { image:"image_urls", video:"video_refs", audio:"audio_refs" };
 function need(ok, message) {
   if (!ok) throw Object.assign(new Error(message),{code:"invalid_arguments"});
 }
+
+export function timeoutSeconds(value = 3600) {
+  need(value !== true && Number.isSafeInteger(+value) && +value > 0 && Number.isSafeInteger(+value * 1000),
+    "--timeout 应为正整数秒数");
+  return +value;
+}
+
+// Read a single receipt until it settles. Expiring a local wait must never
+// look like a successful download or cause a second generation request.
+export async function waitForJob({id, read, initial, timeout, event, speech=false, state, now=Date.now, sleep=delay}) {
+  const start=now(), deadline=start+timeoutSeconds(timeout)*1000;
+  let ms=1200, job=initial, nextNotice=start, lastStatus;
+  for (;;) {
+    job ??= await read(id);
+    const status=job.status;
+    if (["completed","failed","cancelled","canceled"].includes(status)) return job;
+    const time=now();
+    const info={generation_id:id,status,elapsed_seconds:Math.floor((time-start)/1000)};
+    if (status!==lastStatus || time>=nextNotice || time>=deadline) {
+      event({event:"generation_waiting",...info});
+      nextNotice=time+60000;
+      lastStatus=status;
+    }
+    if (time>=deadline) {
+      const action=state ? "使用原状态文件执行 flow resume" : "使用原任务编号执行 generation wait";
+      throw Object.assign(new Error("本地等待超时，任务尚未结束。请"+action+"，不要重复提交。"),
+        {code:"generation_pending",details:{...info,...(state?{state}:{})}});
+    }
+    await sleep(Math.min(ms,deadline-time));
+    job=await read(id);
+    ms=speech && now()-start<15000 ? 1200 : Math.min(9000,ms*1.4);
+  }
+}
+
 function jsonFile(file) {
   return JSON.parse(fs.readFileSync(file,"utf8").replace(/^\uFEFF/,""));
 }
@@ -116,6 +151,7 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
   const get=async id=>api("models/"+encodeURIComponent(id)+(sub==="get"&&f.type?"?type="+encodeURIComponent(f.type):""));
   const meta=new Map();
   async function detail(id,variant) {
+    id=speechModel(id);
     if(!meta.has(id)) meta.set(id,await get(id));
     const m=meta.get(id);
     if(!variant) return m;
@@ -142,19 +178,11 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
     event({event:"model_selected",...pick});
     return {...body,model:pick.model_id,mode:body.mode||pick.mode};
   }
-  const wait=async id=>{
-    const until=Date.now()+1000*Number(f.timeout||1200);
-    let ms=1200;
-    while(Date.now()<until) {
-      const job=await api("jobs/"+encodeURIComponent(id));
-      if(["completed","failed","cancelled","canceled"].includes(job.status)) return job;
-      await delay(ms);ms=Math.min(9000,ms*1.4);
-    }
-    throw new Error("等待超时，任务仍可通过 generation get 查询："+id);
-  };
+  const timeout=timeoutSeconds(f.timeout);
   async function runStep(step,record={},persist=()=>{},sync=true) {
     let result;
     const b=record.selected||await select(step);
+    if(cmd==="flow" && !record.started) prepareSpeech(b,{});
     const m=await detail(b.model,b.variant);
     const params={...b.params};
     const type=m.type;
@@ -183,6 +211,7 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
       record.id=recovered.id;persist();
     }
     if(!record.id) {
+      checkVoice(m,params);
       const request_id=record.request_id||f.request||b.request_id||crypto.randomUUID();
       record.request_id=request_id;
       const {id,quality,variant,model_id,type:taskType,...rest}=b;
@@ -199,17 +228,35 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
       record.id=result.id;persist();
       event({event:"generation_accepted",request_id,generation_id:result.id});
     }
-    if(!result || sync && result.status!=="completed" && result.status!=="failed") result=await wait(record.id);
-    if(["failed","cancelled","canceled"].includes(result.status)) throw new Error(result.error||"生成失败："+record.id);
+    if(!result || sync) result=await waitForJob({
+      id:record.id,initial:result,timeout,speech:m.task_type==="text-to-speech",
+      state:cmd==="flow"?filename:undefined,read:id=>api("jobs/"+encodeURIComponent(id)),
+      event:notice=>{
+        if (cmd==="flow") {
+          record.last_status=notice.status;
+          record.checked_at=new Date().toISOString();
+          persist();
+        }
+        event(notice);
+      }
+    });
+    if(["failed","cancelled","canceled"].includes(result.status)) {
+      record.last_status=result.status;
+      record.checked_at=new Date().toISOString();
+      persist();
+      throw new Error(result.error||"生成失败："+record.id);
+    }
     return {type,model:m.id,id:record.id,job:"job:"+record.id,result};
   }
 
-  async function downloadJob(row) {
+  async function downloadJob(row,text) {
     if(!f.out) return;
     need(row.id && row.result.status==="completed","只有已完成的媒体任务可以下载");
     const data=await http("GET",root+"jobs/"+encodeURIComponent(row.id)+"/file",ctx.token);
     row.result.saved_to=download(data.bytes,String(f.out),f.force===true).path;
+    if(row.type==="audio") annotate(row.result,f,text,download);
   }
+  if(cmd==="flow" && f.srt) throw new Error("流程生成后请用 speech subtitles 单独导出字幕");
   if (cmd==="flow" && sub==="status") {
     need(typeof f.state==="string","请指定 --state");
     const state=jsonFile(f.state);
@@ -223,7 +270,8 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
       const r=state.records[s.id], finished=state.done[s.id];
       return {step:s.id,model:finished?.model||r?.selected?.model||s.model,id:r?.id,request_id:r?.request_id,
         ...(r?.parts?{segments:r.parts.filter(p=>p?.done).length,total:r.cuts.length-1}:{}),
-        status:finished?"completed":r?.parts?"processing":r?.id?"accepted":r?.started?"unconfirmed":"pending"};
+        ...(r?.checked_at && !finished?{checked_at:r.checked_at}:{}),
+        status:finished?"completed":r?.parts?"processing":r?.last_status||(r?.id?"accepted":r?.started?"unconfirmed":"pending")};
     });
     return out({completed:steps.every(s=>s.status==="completed"),steps});
   }
@@ -286,13 +334,15 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
       }
     }
     if(body.type==="speech" && (!body.model||body.model==="auto") && f.voice) params.voice=f.voice;
+    prepareSpeech(body,f);
     if(f["dry-run"]){
       const selected=await select(body);
       const spec=await detail(selected.model,selected.variant);
+      checkVoice(spec,selected.params);
       return out({model:spec.id,type:spec.type,request:selected,required:spec.schema?.required||[],submitted:false});
     }
     const row=await runStep(body,{},()=>{},!!(f.wait||f.out));
-    await downloadJob(row);
+    await downloadJob(row,params.text);
     return out(row.result);
   }
 
@@ -334,7 +384,9 @@ export async function orchestrate({cmd,sub,flags:f,lists,pos,ctx,http,upload,out
       }
       const bindings={};
       for(const [k,list] of Object.entries(files)) bindings[k]=list.map((v,i)=>kind==="singing" && /^job:[a-f0-9]{32}$/i.test(v)?v:"input:"+k+":"+i);
-      plan=validatePlan(planFor(brief,kind,bindings,opts));
+      plan=planFor(brief,kind,bindings,opts);
+      for(const step of plan.steps) if(step.type==="speech") prepareSpeech(step,f);
+      validatePlan(plan);
     }
     if(sub==="plan"){
       if(f.output) save(f.output,plan,true);

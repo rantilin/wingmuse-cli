@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * WingMuse CLI (v0.5.0) — Official Open-Source Multimodal AI Agent & MCP Bridge
+ * WingMuse CLI (v0.6.0) — Official Open-Source Multimodal AI Agent & MCP Bridge
  * Homepage: https://www.meilinsc.com
  * Repository: https://github.com/rantilin/wingmuse-cli
  * License: MIT
@@ -14,7 +14,7 @@ import readline from "node:readline";
 import { spawnSync, exec } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const WM_VERSION = "0.5.0";
+const WM_VERSION = "0.6.0";
 const WM_DEFAULT_SITE = (process.env.WINGMUSE_SITE || "https://www.meilinsc.com").replace(/\/+$/, "");
 const HOME = os.homedir();
 const WM_HOME = path.join(HOME, ".wingmuse");
@@ -191,12 +191,12 @@ function detectInstalledAgents() {
   return checks.filter((c) => c.ok()).map((c) => c.id);
 }
 
-function parseCliArgs(argv) {
+function parseCliArgs(argv, strictSwitches) {
   const flags = {};
   const lists = {};
   const pos = [];
-  const boolFlags = new Set([
-    "wait", "force", "yes", "original", "return-documents", "provider-only",
+  const boolFlags = strictSwitches || new Set([
+    "dialect-boost", "enable-subtitle", "wait", "force", "yes", "original", "return-documents", "provider-only",
     "install-skill", "auth-key-stdin", "password-stdin", "agree-terms",
     "check", "new", "appendix", "failed-only", "json", "no-browser",
     "print-config", "whole-file", "register", "self-test", "ai", "dry-run", "summary",
@@ -206,6 +206,11 @@ function parseCliArgs(argv) {
     if (arg.startsWith("--")) {
       const body = arg.slice(2);
       const eq = body.indexOf("=");
+      if (strictSwitches) {
+        const key = eq < 0 ? body : body.slice(0, eq);
+        if (!/^[a-z][a-z0-9-]*$/.test(key) || key in flags)
+          failCli("invalid_arguments", "选项无效或重复，请检查参数。", 2);
+      }
       if (eq >= 0) {
         const k = body.slice(0, eq);
         const v = body.slice(eq + 1);
@@ -245,7 +250,7 @@ function saveAgentState(agentId, state) {
   }
 }
 
-function resolveToolContext(agentId, explicitSite, allowUnauthenticated = false) {
+function resolveToolContext(agentId, explicitSite, allowUnauthenticated = false, requireAgentToken = false) {
   if (agentId) {
     const norm = normalizeAgentId(agentId);
     if (!norm) failCli("invalid_arguments", `不支持的智能体标识: ${agentId}`, 2);
@@ -259,7 +264,7 @@ function resolveToolContext(agentId, explicitSite, allowUnauthenticated = false)
       };
     }
     const sess = readJsonSafe(WM_SESSION_FILE);
-    if (sess && sess.session_token) {
+    if (!requireAgentToken && sess && sess.session_token) {
       return {
         site: (explicitSite || sess.site || WM_DEFAULT_SITE).replace(/\/+$/, ""),
         token: sess.session_token,
@@ -292,12 +297,12 @@ function resolveToolContext(agentId, explicitSite, allowUnauthenticated = false)
   failCli("unauthenticated", "尚未登录 WingMuse CLI，请运行 `wingmuse onboard` 或 `wingmuse register` 一键免费注册（立送 ⚡10 积分）。", 1);
 }
 
-async function wmHttp(method, url, bearerToken = "", jsonBody = undefined, rawBytes = undefined, contentType = "application/json; charset=utf-8", extraHeaders = {}) {
+async function wmHttp(method, url, bearerToken = "", jsonBody = undefined, rawBytes = undefined, contentType = "application/json; charset=utf-8", extraHeaders = {}, { binary = false, redirect = "follow" } = {}) {
   const headers = { ...extraHeaders };
   if (bearerToken) headers["Authorization"] = `Bearer ${bearerToken}`;
   let body;
   if (rawBytes !== undefined) {
-    headers["Content-Type"] = contentType;
+    if (contentType) headers["Content-Type"] = contentType;
     body = rawBytes;
   } else if (jsonBody !== undefined) {
     headers["Content-Type"] = "application/json; charset=utf-8";
@@ -309,7 +314,7 @@ async function wmHttp(method, url, bearerToken = "", jsonBody = undefined, rawBy
   let resp,ab;
   for(let i=0;i<attempts;i++) {
     try {
-      resp=await fetch(url,{method,headers,body,signal:AbortSignal.timeout(method==="GET"?90000:720000)});
+      resp=await fetch(url,{method,headers,body,redirect,signal:AbortSignal.timeout(method==="GET"?90000:720000)});
       ab=await resp.arrayBuffer();
       if(![502,503,504].includes(resp.status) || i+1===attempts) break;
     }catch(err){
@@ -320,8 +325,9 @@ async function wmHttp(method, url, bearerToken = "", jsonBody = undefined, rawBy
   }
 
   const bytes = Buffer.from(ab);
-  const text = bytes.toString("utf8");
   const status = resp.status;
+  if (binary && status < 400) return { status, bytes, contentType: resp.headers.get("content-type") || "" };
+  const text = bytes.toString("utf8");
 
   if (status >= 400) {
     let parsed = null;
@@ -989,7 +995,7 @@ function selfInstallQuiet() {
     ensureDir(path.join(installRoot, "bin"));
     ensureDir(path.join(installRoot, "skills", "wingmuse-cli", "references"));
 
-    for (const file of ["wingmuse.mjs","orchestrate.mjs","singing.mjs"]) {
+    for (const file of ["wingmuse.mjs","orchestrate.mjs","singing.mjs","speech.mjs","matrix.mjs"]) {
       const src=path.join(__dirname,file), dst=path.join(installRoot,"bin",file);
       if(src!==dst) fs.copyFileSync(src,dst);
     }
@@ -1024,6 +1030,9 @@ async function runMcpServer(flags) {
   const site = (flags.site ? String(flags.site) : WM_DEFAULT_SITE).replace(/\/+$/, "");
   if (flags["print-config"]) {
     const ctx = resolveToolContext(flags.agent ? String(flags.agent) : "", site, true);
+    if (ctx) {
+      process.stderr.write("提示：以下配置包含当前设备的 Bearer 凭据，请勿粘贴进公开聊天或提交到 Git。建议在网页「本地接入 → MCP 协议接入」创建权限受控的专用 wmm_... 密钥。\n");
+    }
     writeJsonOut({
       mcpServers: {
         wingmuse: ctx
@@ -1061,11 +1070,13 @@ async function runMcpServer(flags) {
       return;
     }
     if (method === "initialize") {
+      const reqVer = typeof rpc.params?.protocolVersion === "string" ? rpc.params.protocolVersion.trim() : "";
+      const negotiatedVer = ["2025-06-18", "2025-03-26", "2024-11-05"].includes(reqVer) ? reqVer : "2024-11-05";
       sendRpc({
         jsonrpc: "2.0",
         id,
         result: {
-          protocolVersion: "2024-11-05",
+          protocolVersion: negotiatedVer,
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "wingmuse-cli-mcp", version: WM_VERSION },
         },
@@ -1197,7 +1208,7 @@ function saveProtectedDownload(bytes, outputPath, force = false) {
     failCli("output_exists", `目标文件已存在 (${full})，如需覆盖请传入 --force。`, 1);
   }
   ensureDir(path.dirname(full));
-  fs.writeFileSync(full, bytes);
+  fs.writeFileSync(full, bytes, { mode: 0o600, flag: force ? "w" : "wx" });
   const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
   return { path: full, bytes: bytes.length, sha256 };
 }
@@ -1225,6 +1236,8 @@ function showHelp() {
   wingmuse model list [--type chat|image|video|audio|text|model3d|file|embedding|rerank] [--task TASK] [--q TEXT] [--summary]
   wingmuse model get --model ID             查看可用参数、媒体字段和生成模式
   wingmuse model pick --type video --prompt "风中的麦田" --quality standard
+  wingmuse model run --model doubao-tts-3.0 --text-file 台词.txt --language 四川话 --dialect-boost --voice 音色编号 --instructions "电话回访" --out 回访.mp3 --srt 回访.srt
+  wingmuse speech subtitles --audio 回访.mp3 --text-file 台词.txt --out 回访.srt
   wingmuse model run --model ID [--variant MODE] [--params-file JSON] [--file FIELD=PATH] [--wait] [--out FILE]
   wingmuse flow plan --type singing --image portrait.png --audio song.mp3 --output sing.json  原唱逐字对口型，支持 --video
   wingmuse flow plan --prompt "做一条产品口播" [--ai] [--output plan.json]  加 --ai 会调用对话模型
@@ -1233,12 +1246,23 @@ function showHelp() {
   wingmuse flow resume --state run.json --yes [--parallel 1..4]
   wingmuse chat "你好，请写一段短片分镜" [--agent <id>] [--model <id>]
   wingmuse generation create --model seedance-2.0 --type video --prompt "赛博雨夜霓虹街景" --wait
+  wingmuse generation wait --generation ID [--timeout 3600] [--out video.mp4]
+  等待超时会返回 generation_pending（退出码 3）。用原编号继续等待，流程使用原状态文件恢复。
   wingmuse work list | get | download --work <ID> --output ./out.mp4
   wingmuse document list | get | download    |  wingmuse project list | get | export
   wingmuse music analyze --file ./song.mp3   |  wingmuse skill list | install | push
   wingmuse vector embed | rerank
+
+矩阵管理（账号、内容、创作、发布、消息、数据、云手机、团队）
+  wingmuse matrix help [板块] [操作]           查看命令、必填字段与确认选项
+  wingmuse matrix workspaces                   查询可用工作区
+  wingmuse matrix accounts list --workspace ID --platform douyin
+  wingmuse matrix publish execute --id TASK --dry-run    本地检查，不执行发布
 `);
 }
+
+// Releases before 0.6 used a fixed list of files for in-place upgrades.
+const matrixInstalled = () => fs.existsSync(path.join(__dirname, "matrix.mjs"));
 
 async function main() {
   const argv = process.argv.slice(2);
@@ -1261,6 +1285,13 @@ async function main() {
 
   const cmd = argv[0];
   const rest = argv.slice(1);
+
+  if (cmd==="speech" && rest[0]==="subtitles") {
+    const {flags}=parseCliArgs(rest.slice(1));
+    const {offline}=await import("./speech.mjs");
+    return writeJsonOut(offline(flags,saveProtectedDownload));
+  }
+
   if (cmd === "help" || cmd === "--help" || cmd === "-h") {
     showHelp();
     return;
@@ -1270,10 +1301,19 @@ async function main() {
     return;
   }
 
+  if (cmd === "matrix") {
+    if (!matrixInstalled()) failCli("update_required", "旧版升级遗漏矩阵模块，请再次运行 wingmuse update 补齐安装。");
+    const { matrix } = await import("./matrix.mjs");
+    return writeJsonOut(await matrix(rest, {
+      parseCliArgs, resolveToolContext, wmHttp, saveProtectedDownload, writeEventErr, failCli,
+    }));
+  }
+
   if (cmd === "capabilities") {
     return writeJsonOut({version:WM_VERSION,plan_version:1,agent_flag:"--agent",stdout:"json",events:"stderr.ndjson",
       types:["chat","image","video","audio","text","model3d","file","embedding","rerank"],
-      commands:["model list","model get","model pick","model run","flow plan","flow run","flow status","flow resume"],
+      commands:["speech subtitles","model list","model get","model pick","model run","flow plan","flow run","flow status","flow resume","matrix"],
+      matrix:{installed:matrixInstalled(),sections:matrixInstalled() ? (await import("./matrix.mjs")).sections : {},discovery:"matrix help",workspace:"--workspace",preview:"--dry-run",write:"--yes"},
       plan_types:["chat","image","video","speech","music","digital-human","singing"],singing:{requires:["ffmpeg","ffprobe"],max_seconds:600,master_audio:true,optional_vocal_stem:true},references:["{{step.job}}","{{step.text}}","{{step.id}}"],
       approvals:{flow_run:"--yes",flow_resume:"--yes",ai_plan:"chat usage",max_points:"per media job"}});
   }
@@ -1313,11 +1353,79 @@ async function main() {
     const site = (flags.site ? String(flags.site) : WM_DEFAULT_SITE).replace(/\/+$/, "");
     const r = await wmHttp("GET", `${site}/agent-studio/api/cli/downloads/meta`);
     const meta = JSON.parse(r.text);
+    const latest = String(meta.version || "");
+    const repair = latest === WM_VERSION && !matrixInstalled() && !!meta.files?.["matrix.mjs"];
+    const hasUpdate = repair || (Boolean(latest) && latest.localeCompare(WM_VERSION, "en", { numeric: true }) > 0);
+    const signingStatus = meta.signature?.mode || "sha256_verified";
+    const signed = Boolean(meta.signature?.signed);
+    if (flags.check || !hasUpdate) {
+      writeJsonOut({
+        current_version: WM_VERSION,
+        latest_version: latest,
+        update_available: hasUpdate,
+        updated: false,
+        signed,
+        signing_status: signingStatus,
+        upgrade_command: "wingmuse update",
+      });
+      return;
+    }
+
+    const flatLayout = !flags["target-dir"] && fs.existsSync(path.join(__dirname, "wingmuse.ps1"));
+    const installRoot = flags["target-dir"] ? path.resolve(String(flags["target-dir"])) : flatLayout ? __dirname : PKG_ROOT;
+    const runtimeTargets = [
+      { key: "orchestrate.mjs", rel: flatLayout ? "orchestrate.mjs" : path.join("bin", "orchestrate.mjs") },
+      { key: "singing.mjs", rel: flatLayout ? "singing.mjs" : path.join("bin", "singing.mjs") },
+      { key: "matrix.mjs", rel: flatLayout ? "matrix.mjs" : path.join("bin", "matrix.mjs") },
+      { key: "speech.mjs", rel: flatLayout ? "speech.mjs" : path.join("bin", "speech.mjs") },
+      { key: "wingmuse.mjs", rel: flatLayout ? "wingmuse.mjs" : path.join("bin", "wingmuse.mjs") },
+      { key: "skill.md", rel: path.join("skills", "wingmuse-cli", "SKILL.md") },
+      { key: "commands.md", rel: path.join("skills", "wingmuse-cli", "references", "commands.md") },
+    ];
+    const stagingDir = fs.mkdtempSync(path.join(os.tmpdir(), "wm-update-"));
+    try {
+      const staged = [];
+      for (const item of runtimeTargets) {
+        const entry = meta.files && meta.files[item.key];
+        const expectedSha = typeof entry?.sha256 === "string" ? entry.sha256.toLowerCase() : "";
+        if (!/^[0-9a-f]{64}$/.test(expectedSha)) {
+          failCli("integrity_check_failed", `未获取到 ${item.key} 的有效 SHA-256 校验值，已取消升级。`, 1);
+        }
+        const url = entry?.sha256_url ? `${site}${entry.sha256_url}` : `${site}/agent-studio/api/cli/downloads/${item.key}`;
+        const dlResp = await fetch(url, { signal: AbortSignal.timeout(90000) });
+        if (!dlResp.ok) {
+          failCli("update_download_failed", `下载更新文件 ${item.key} 失败 (HTTP ${dlResp.status})，未覆盖本地文件。`, 1);
+        }
+        const buf = Buffer.from(await dlResp.arrayBuffer());
+        const actualSha = crypto.createHash("sha256").update(buf).digest("hex");
+        if (actualSha !== expectedSha) {
+          failCli("integrity_check_failed", `${item.key} SHA-256 校验失败（期望 ${expectedSha}，实际 ${actualSha}），已中止升级并保留原文件。`, 1);
+        }
+        const tmpFile = path.join(stagingDir, item.key);
+        fs.writeFileSync(tmpFile, buf);
+        staged.push({ ...item, tmpFile });
+      }
+      for (const item of staged) {
+        const dest = path.join(installRoot, item.rel);
+        ensureDir(path.dirname(dest));
+        fs.copyFileSync(item.tmpFile, dest);
+        if (item.key === "wingmuse.mjs") {
+          try { fs.chmodSync(dest, 0o755); } catch {}
+        }
+      }
+    } finally {
+      try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch {}
+    }
+
     writeJsonOut({
       current_version: WM_VERSION,
-      latest_version: meta.version,
-      update_available: meta.version !== WM_VERSION,
-      upgrade_command: "npx -y github:rantilin/wingmuse-cli self install",
+      latest_version: latest,
+      update_available: true,
+      updated: true,
+      sha256_verified: true,
+      signed,
+      signing_status: signingStatus,
+      install_dir: installRoot,
     });
     return;
   }
@@ -1462,17 +1570,29 @@ async function main() {
 
     if (sub === "restore" || sub === "disconnect") {
       const st = loadAgentState(agId);
-      if (sub === "disconnect" && st?.tool_token) {
-        try { await wmHttp("POST", `${st.site}/agent-studio/api/cli/tools/disconnect`, st.tool_token, {}); } catch {}
+      let revoked = false;
+      const revokeToken = st?.tool_token || st?.provider_key || "";
+      if (sub === "disconnect" && revokeToken) {
+        try {
+          const rv = await wmHttp("POST", `${st.site}/agent-studio/api/cli/tools/disconnect`, revokeToken, {});
+          revoked = Boolean(JSON.parse(rv.text)?.credential_revocation_requested);
+        } catch {}
       }
       const res = restoreAgentConfig(agId, Boolean(flags["whole-file"]));
-      if (sub === "disconnect") res.status = "disconnected";
+      if (sub === "disconnect") {
+        const leg = readJsonSafe(WM_CRED_FILE);
+        if (leg && (leg.agent === agId || (st?.session_id && leg.session_id === st.session_id))) {
+          try { fs.unlinkSync(WM_CRED_FILE); } catch {}
+        }
+        res.status = "disconnected";
+        res.credential_revocation_requested = revoked;
+      }
       writeJsonOut(res);
       return;
     }
 
     if (sub === "connect" || sub === "authorize-tools") {
-      const mode = sub === "authorize-tools" ? "tools" : flags["provider-only"] ? "provider" : "full";
+      let mode = sub === "authorize-tools" ? "tools" : flags["provider-only"] ? "provider" : "full";
       const wantedModel = flags.model ? String(flags.model) : spec.default_model;
       let authKey = String(flags.code || flags["connect-code"] || flags["auth-key"] || "").trim();
       if (!authKey && flags["auth-key-env"]) authKey = String(process.env[String(flags["auth-key-env"])] || "").trim();
@@ -1487,6 +1607,7 @@ async function main() {
         ? await wmHttp("POST", `${site}/agent-studio/api/cli/connect`, "", { code: authKey, format: "json", shell: "sh", hostname: os.hostname() || "Local CLI" })
         : await wmHttp("POST", `${site}/agent-studio/api/cli/exchange`, "", { access_key: authKey, agent: agId, mode, hostname: os.hostname() || "Local CLI", model: wantedModel });
       const ex = JSON.parse(r.text);
+      if (ex.mode === "full" || ex.mode === "provider" || ex.mode === "tools") mode = ex.mode;
       const finalModel = ex.model || wantedModel;
       const apiBase = ex.api_base || `${site}/agent-studio/api/cli/v1`;
       const anthBase = ex.anthropic_base || `${site}/agent-studio/api/cli`;
@@ -1629,7 +1750,14 @@ async function main() {
       return;
     }
     const ctx = resolveToolContext(flags.agent ? String(flags.agent) : "", flags.site ? String(flags.site) : "");
+    const {timeoutSeconds,waitForJob}=await import("./orchestrate.mjs");
+    const timeout=timeoutSeconds(flags.timeout);
+    const wait=job=>waitForJob({
+      id:job.id || job.generation_id, initial:job, timeout, event:writeEventErr,
+      read:async id=>JSON.parse((await wmHttp("GET", `${ctx.site}/agent-studio/api/cli/tools/jobs/${encodeURIComponent(id)}`, ctx.token)).text),
+    });
     if (sub === "create") {
+      if (flags["dry-run"]) failCli("invalid_arguments","请用 model run --dry-run 预览参数",2);
       const body = {};
       if (flags.input) Object.assign(body, JSON.parse(fs.readFileSync(String(flags.input), "utf8")));
       if (flags["params-file"]) body.params = JSON.parse(fs.readFileSync(String(flags["params-file"]), "utf8"));
@@ -1652,6 +1780,8 @@ async function main() {
         if (lists[kind]) body[key]=await Promise.all(lists[kind].map(v=>autoUploadRef(ctx,kind,v)));
       }
       body.request_id = reqId;
+      const {prepareSpeech,annotate}=await import("./speech.mjs");
+      prepareSpeech(body,flags);
 
       writeEventErr({ event: "generation_submitting", request_id: reqId });
       let r = await wmHttp("POST", `${ctx.site}/agent-studio/api/cli/tools/generations`, ctx.token, body);
@@ -1660,38 +1790,36 @@ async function main() {
       writeEventErr({ event: "generation_accepted", request_id: reqId, generation_id: genId });
 
       if (flags.wait || flags.out) {
-        const deadline = Date.now() + 15 * 60 * 1000;
-        while (!["completed", "failed"].includes(job.status) && Date.now() < deadline) {
-          await new Promise((res) => setTimeout(res, 1000));
-          r = await wmHttp("GET", `${ctx.site}/agent-studio/api/cli/tools/jobs/${encodeURIComponent(genId)}`, ctx.token);
-          job = JSON.parse(r.text);
-        }
+        job = await wait(job);
         if (job.status === "completed" && flags.out) {
           const dl = await wmHttp("GET", `${ctx.site}/agent-studio/api/cli/tools/jobs/${encodeURIComponent(genId)}/file`, ctx.token);
           job.saved_to = saveProtectedDownload(dl.bytes, String(flags.out), Boolean(flags.force)).path;
+          annotate(job,flags,body.params?.text,saveProtectedDownload);
           writeJsonOut(job);
           return;
         }
       }
-      writeJsonOut(r.text);
-      if (job.status === "failed") process.exit(1);
+      writeJsonOut(job);
+      if (["failed","cancelled","canceled"].includes(job.status)) process.exit(1);
       return;
     }
     if (sub === "get" || sub === "wait") {
+      if (flags.srt && !flags.out) failCli("invalid_arguments","请指定 --out 音频路径",2);
       const gid = String(flags.generation || pos[0] || "");
       if (!gid) failCli("invalid_arguments", "请指定 --generation ID", 2);
       let r = await wmHttp("GET", `${ctx.site}/agent-studio/api/cli/tools/jobs/${encodeURIComponent(gid)}`, ctx.token);
       let job = JSON.parse(r.text);
-      if (sub === "wait") {
-        const deadline = Date.now() + 15 * 60 * 1000;
-        while (!["completed", "failed"].includes(job.status) && Date.now() < deadline) {
-          await new Promise((res) => setTimeout(res, 1000));
-          r = await wmHttp("GET", `${ctx.site}/agent-studio/api/cli/tools/jobs/${encodeURIComponent(gid)}`, ctx.token);
-          job = JSON.parse(r.text);
-        }
+      if (sub === "wait") job = await wait(job);
+      if (job.status==="completed" && flags.out) {
+        const {recoverScript,annotate}=await import("./speech.mjs");
+        const text=recoverScript(flags);
+        const dl=await wmHttp("GET", `${ctx.site}/agent-studio/api/cli/tools/jobs/${encodeURIComponent(gid)}/file`,ctx.token);
+        job.saved_to=saveProtectedDownload(dl.bytes,String(flags.out),flags.force===true).path;
+        annotate(job,flags,text,saveProtectedDownload);
+        return writeJsonOut(job);
       }
-      writeJsonOut(r.text);
-      if (job.status === "failed") process.exit(1);
+      writeJsonOut(job);
+      if (["failed","cancelled","canceled"].includes(job.status)) process.exit(1);
       return;
     }
     if (sub === "request") {
@@ -1878,7 +2006,11 @@ async function handleResourceCommand(cmd, rest) {
 
   if (cmd === "project") {
     if (sub === "list") {
-      const qs = flags.kind ? `?kind=${encodeURIComponent(String(flags.kind))}` : "";
+      const params = new URLSearchParams();
+      for (const key of ["kind", "limit", "offset"]) {
+        if (flags[key] !== undefined) params.set(key, String(flags[key]));
+      }
+      const qs = params.toString() ? `?${params}` : "";
       writeJsonOut((await wmHttp("GET", `${ctx.site}/agent-studio/api/cli/tools/projects${qs}`, ctx.token)).text);
       return;
     }
@@ -1920,5 +2052,6 @@ async function handleResourceCommand(cmd, rest) {
 }
 
 main().catch((err) => {
+  if (err?.code==="generation_pending") failCli(err.code, err.message, 3, err.details);
   failCli(err?.code==="invalid_arguments"?"invalid_arguments":"unexpected_error", err?.message || String(err), 1);
 });
