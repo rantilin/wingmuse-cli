@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# WingMuse CLI (v0.6.1) — One-Click Installer & Auto-Onboarding (macOS / Linux)
+# WingMuse CLI (v0.6.2) — One-Click Installer & Auto-Onboarding (macOS / Linux)
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/rantilin/wingmuse-cli/main/install.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/rantilin/wingmuse-cli/main/install.sh | sh -s -- --no-onboard
@@ -25,7 +25,7 @@ done
 WM_SITE="${WM_SITE%/}"
 mkdir -p "$BIN_DIR" "$WM_RUNTIME/bin" "$WM_RUNTIME/skills/wingmuse-cli/references" "$SKILL_DIR/references"
 
-echo "🦋 正在安装 WingMuse CLI 0.6.1（SHA-256 完整性校验，暂未附加系统代码签名）..."
+echo "🦋 正在安装 WingMuse CLI 0.6.2（SHA-256 完整性校验，暂未附加系统代码签名）..."
 
 META_JSON="$(curl -fsSL "${WM_SITE}/agent-studio/api/cli/downloads/meta")"
 TMP_DL="$(mktemp -d)"

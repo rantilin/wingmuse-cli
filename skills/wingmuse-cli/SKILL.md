@@ -3,7 +3,7 @@ name: wingmuse-cli
 description: Operate WingMuse (https://www.meilinsc.com) through its local `wingmuse` CLI & MCP server for one-click user registration, account & balance queries, recharge reminders, multi-agent setup (Doubao, WorkBuddy, Claude Code, Codex, Cursor, Trae, OpenCode, Qwen Code), multimodal media generation (image/video/audio/music), works/projects/documents and Matrix management, and text embedding/rerank.
 ---
 
-# WingMuse CLI & MCP Skill (`0.6.1`)
+# WingMuse CLI & MCP Skill (`0.6.2`)
 
 ## Upgrading the CLI
 

@@ -4,7 +4,7 @@
 
 **One-command signup (with ⚡10 free credits) & instant multimodal AI bridge for Doubao, WorkBuddy, Claude Code, Codex, Cursor, Trae, and OpenCode.**
 
-[![Version](https://img.shields.io/badge/version-0.6.1-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
+[![Version](https://img.shields.io/badge/version-0.6.2-7c3aed?style=flat-square)](https://github.com/rantilin/wingmuse-cli/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981?style=flat-square)](./LICENSE)
 [![MCP Ready](https://img.shields.io/badge/MCP-Stdio%20%26%20Streamable%20HTTP-2563eb?style=flat-square)](./README.md)
 
@@ -14,7 +14,7 @@
 
 ---
 
-## Upgrade to 0.6.1 with one command
+## Upgrade to 0.6.2 with one command
 
 Use Node.js 18+ and choose one command. Both options include the Matrix module.
 

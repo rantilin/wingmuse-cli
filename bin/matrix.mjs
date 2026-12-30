@@ -119,6 +119,7 @@ add("publish bulk", "POST", "/tasks/bulk", { required: "items" });
 add("publish republish", "POST", "/tasks/:id/republish");
 add("publish republish-failed", "POST", "/tasks/republish-failed");
 add("publish execute", "POST", "/tasks/:id/execute", { fields: "mode proxy_override" });
+add("publish check", "POST", "/tasks/:id/check", { fields: "proxy_override" });
 add("publish receipt", "POST", "/tasks/:id/receipt", { fields: "status remote_post_id remote_url delivery_id" });
 add("publish shot", "GET", "/tasks/:id/shot", download);
 add("publish cover", "GET", "/tasks/:id/cover", download);
@@ -216,7 +217,7 @@ function options(op) {
     ...(op.upload ? ["file"] : []),
     ...(op.name === "publish bulk" ? ["skip-approval"] : []),
     ...(op.download || op.qr ? ["out", "output", "force"] : []),
-    ...(bodyMethod(op) && !op.upload ? ["params", "params-file"] : []),
+    ...(bodyMethod(op) && !op.upload && op.name !== "publish check" ? ["params", "params-file"] : []),
     ...approvals(op, { mode: "publish" }).map(s => s.slice(2)),
   ];
 }
@@ -231,6 +232,7 @@ const notes = {
   "publish preflight": "items 为 1 到 80 个发布任务，每项提供 account_id、title 和对应素材。",
   "publish bulk": "先逐项核对预检结果。仅获授权时用 --skip-approval 申请免审，仍受团队权限和内容安全检查限制。",
   "publish execute": "默认存平台草稿。仅在审批通过后使用 --mode publish --confirm-publish 正式发布。",
+  "publish check": "只读核对快手或视频号作品，不发布、不改任务。matched 为匹配候选，not_found 或 unknown 不能证明未发布。请核对平台后处理回执。",
   "publish receipt": "请在平台核实真实发布结果后再填写回执。",
   "inbox accounts": "传入完整的 account_ids，列表外的账号将关闭消息接收。",
   "inbox sync": "省略 account_id 时会同步多个账号。",
@@ -303,6 +305,13 @@ function validatePost(item, invalid) {
     invalid("visibility 仅支持 public、private 或 draft。");
   if (item.publish_type !== undefined && !words("image video audio article wechat_mp").includes(item.publish_type))
     invalid("无效的 publish_type。");
+  if (item.media_urls != null) {
+    const urls = item.media_urls;
+    if (!Array.isArray(urls) || urls.length > 9 || urls.some(url => typeof url !== "string" || !url.trim()))
+      invalid("media_urls 需要有效的图片地址数组，微博最多 9 张。");
+    if (urls.length && (item.publish_type !== "image" || urls[0] !== item.media_url))
+      invalid("图文请用 publish_type=image，media_url 必须与 media_urls 首图一致。");
+  }
   if (item.scheduled_at && (typeof item.scheduled_at !== "string" || !Number.isFinite(Date.parse(item.scheduled_at))))
     invalid("请指定有效的 ISO 8601 排期时间。");
 }
@@ -331,6 +340,8 @@ function validateBody(op, data, invalid) {
   if (op.name === "create run" && !/^[A-Za-z0-9_.:-]{6,80}$/.test(data.client_request_id))
     invalid("client_request_id 需为 6 到 80 位字母、数字或 _.:- 组合。");
   if (op.name === "publish create" && !data.account_id && !data.account_ids?.length) invalid("请指定发布账号 --account-id 或 --account-ids。");
+  if (op.name === "publish check" && data.proxy_override != null && !["account", "direct"].includes(data.proxy_override))
+    invalid("回执核对仅支持 --proxy-override account 或 direct。");
   if (op.name === "publish execute" && !["draft", "publish"].includes(data.mode)) invalid("--mode 仅支持 draft 或 publish。");
   if (["publish approve", "team review"].includes(op.name) && !["approved", "rejected"].includes(data.decision))
     invalid("--decision 仅支持 approved 或 rejected。");
@@ -519,6 +530,10 @@ export async function matrix(args, tools) {
     return { ok: true, ...save(response.bytes) };
   }
   const data = parseResponse(response, fail);
+  if (name === "publish check" && (data.ok !== true || !["matched", "not_found", "unknown"].includes(data.status)))
+    fail("invalid_response", "核对结果无法识别，请前往创作者后台核实，不要重复发布。");
+  if (name === "publish execute" && req.body.mode === "publish" && (data.ok !== true || data.status !== "published"))
+    fail("publish_unconfirmed", "未取得正式发布成功回执，请核对平台记录，不要重复发布。", 1, { status: data.status });
   if (op.qr) {
     const qr = data.qr_data_url;
     delete data.qr_data_url;

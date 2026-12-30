@@ -1,4 +1,4 @@
-# WingMuse CLI Command Reference (`0.6.1`)
+# WingMuse CLI Command Reference (`0.6.2`)
 
 Set `<cli>` to `wingmuse` (or `npx -y github:rantilin/wingmuse-cli`). Default site: `https://www.meilinsc.com`.
 

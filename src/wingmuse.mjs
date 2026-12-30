@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * WingMuse CLI (v0.6.1) — Official Open-Source Multimodal AI Agent & MCP Bridge
+ * WingMuse CLI (v0.6.2) — Official Open-Source Multimodal AI Agent & MCP Bridge
  * Homepage: https://www.meilinsc.com
  * Repository: https://github.com/rantilin/wingmuse-cli
  * License: MIT
@@ -14,7 +14,7 @@ import readline from "node:readline";
 import { spawnSync, exec } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const WM_VERSION = "0.6.1";
+const WM_VERSION = "0.6.2";
 const WM_DEFAULT_SITE = (process.env.WINGMUSE_SITE || "https://www.meilinsc.com").replace(/\/+$/, "");
 const HOME = os.homedir();
 const WM_HOME = path.join(HOME, ".wingmuse");

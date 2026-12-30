@@ -1,4 +1,4 @@
-﻿# WingMuse CLI (v0.6.1) — One-Click Installer & Auto-Onboarding (Windows PowerShell)
+﻿# WingMuse CLI (v0.6.2) — One-Click Installer & Auto-Onboarding (Windows PowerShell)
 # Usage:
 #   irm https://raw.githubusercontent.com/rantilin/wingmuse-cli/main/install.ps1 | iex
 
@@ -17,7 +17,7 @@ $LocalApp = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $env:U
 $InstallDir = Join-Path $LocalApp 'WingMuse\cli'
 $RuntimeDir = Join-Path $env:USERPROFILE '.wingmuse\cli-runtime'
 
-Write-Host "🦋 正在安装 WingMuse CLI 0.6.1..." -ForegroundColor Cyan
+Write-Host "🦋 正在安装 WingMuse CLI 0.6.2..." -ForegroundColor Cyan
 
 # 1. Install official Windows PowerShell bundle (provides zero-dependency fallback + skills)
 $meta = Invoke-RestMethod -UseBasicParsing -Uri "$Site/agent-studio/api/cli/downloads/meta"

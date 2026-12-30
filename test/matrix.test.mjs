@@ -312,6 +312,60 @@ test("matrix publish defaults to draft and does not retry a failed submission", 
   assert.equal(denied.json.error_code, "forbidden");
 });
 
+test("matrix publish check requests exactly one read-only verification and never submits a receipt", t => {
+  const { run, reject } = fixture(t);
+  const cmd = ["publish", "check", "--id", task, "--workspace", "w2", "--proxy-override", "direct"];
+  reject(cmd, "confirmation_required");
+  reject([...cmd, "--yes", "--mode", "publish"]);
+  reject([...cmd, "--yes", "--params", '{"confirm_publish":true}']);
+  reject(["publish", "check", "--id", task, "--proxy-override", "any", "--yes"]);
+  const dry = run([...cmd, "--dry-run"]);
+  assert.equal(dry.requests.length, 0);
+  assert.deepEqual(dry.json.required_flags, ["--yes"]);
+  for (const status of ["matched", "not_found", "unknown"]) {
+    const reply = { ok: true, status };
+    const checked = run([...cmd, "--yes"], reply);
+    assert.equal(checked.code, 0);
+    assert.deepEqual(checked.json, reply);
+    assert.equal(checked.requests.length, 1);
+    const [req] = checked.requests;
+    assert.equal(req.method, "POST");
+    assert.equal(req.url, base + "/tasks/" + task + "/check");
+    assert.equal(req.headers["x-matrix-workspace"], "w2");
+    assert.equal(req.headers["x-matrix-confirm"], "yes");
+    assert.deepEqual(req.body, { proxy_override: "direct" });
+  }
+  const other = run([...cmd, "--yes"], { ok: true, status: "published" });
+  assert.equal(other.json.error_code, "invalid_response");
+  assert.equal(other.requests.length, 1);
+});
+
+test("matrix preserves article covers and ordered gallery images, rejects unsupported counts and mismatched primary", t => {
+  const { run, reject } = fixture(t);
+  const urls = Array.from({ length: 9 }, (_, n) => "/agent-studio/api/matrix/assets/img" + n + "/file");
+  const post = { account_id: task, title: "图文", publish_type: "image", media_url: urls[0], media_urls: urls };
+  const article = { account_id: task, title: "文章", publish_type: "article", caption: "正文", cover_url: urls[1] };
+  const args = items => ["publish", "preflight", "--params", JSON.stringify({ items }), "--yes"];
+  const result = run(args([post, article]));
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.requests[0].body.items, [post, article]);
+  reject(args([{ ...post, media_urls: [...urls, urls[0]] }]));
+  reject(args([{ ...post, media_url: urls[3] }]));
+  reject(args([{ ...post, media_urls: [null] }]));
+});
+
+test("formal execution requires an explicit published result even after HTTP success", t => {
+  const { run } = fixture(t);
+  const cmd = ["publish", "execute", "--id", task, "--mode", "publish", "--yes", "--confirm-publish"];
+  for (const status of ["draft", "preview", "publish_unconfirmed", "matched"]) {
+    const result = run(cmd, { ok: true, status });
+    assert.notEqual(result.code, 0);
+    assert.equal(result.json.error_code, "publish_unconfirmed");
+    assert.equal(result.requests.length, 1);
+  }
+  assert.equal(run(cmd, { ok: true, status: "published" }).code, 0);
+});
+
 test("matrix exports CSV byte-for-byte and refuses to overwrite existing files", t => {
   const { home, run } = fixture(t);
   const file = join(home, "账号.csv");
